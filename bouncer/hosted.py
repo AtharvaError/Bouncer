@@ -20,7 +20,7 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from . import partner_demo, serve, showcase
+from . import lab_demo, partner_demo, serve, showcase
 from .trace import send_run
 from .ui import page
 
@@ -69,7 +69,7 @@ class Visitor:
     lock: threading.Lock = field(default_factory=threading.Lock)
     seen: float = 0.0
     busy: int = 0
-    worlds: dict = field(default_factory=dict)  # "invoice" / "partners" -> (world, app)
+    worlds: dict = field(default_factory=dict)  # "invoice" / "partners" / "lab" -> (world, app)
 
     def app(self, part: str, create: bool):
         with self.lock:
@@ -79,10 +79,12 @@ class Visitor:
             return self.worlds[part][1] if part in self.worlds else None
 
     def _open(self, part: str):
-        if part == "partners":
-            world = partner_demo.PartnerWorld(ThreadStack, show_codes=True)
+        if part != "invoice":
+            demo = partner_demo if part == "partners" else lab_demo
+            world = (partner_demo.PartnerWorld(ThreadStack, show_codes=True) if part == "partners"
+                     else lab_demo.Lab(ThreadStack, online=True))
             app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-            app.include_router(partner_demo.router(world, showcase.OURS))
+            app.include_router(demo.router(world, showcase.OURS))
             return world, app
         world = showcase.World(ThreadStack, ai_tries=AI_TRIES)
         return world, showcase.create_app(world)
@@ -170,6 +172,10 @@ def create_app(visitors: Visitors | None = None) -> FastAPI:
     def partners(request: Request):
         return welcome(request, "partners.html")
 
+    @app.get("/lab")
+    def lab(request: Request):
+        return welcome(request, "lab.html")
+
     @app.get("/health")
     def health():
         return {"ok": True}
@@ -188,7 +194,7 @@ def create_app(visitors: Visitors | None = None) -> FastAPI:
                 status = 413
             if status is None:
                 path = scope["path"]
-                part = "partners" if path.startswith("/api/partners/") else "invoice"
+                part = path.split("/")[2] if path.startswith(("/api/partners/", "/api/lab/")) else "invoice"
                 # Only loading a page opens a copy, so a click never lands in a silent new one.
                 opening = request.method == "GET" and path.endswith("/state")
                 visitor = await run_in_threadpool(visitors.enter, name)

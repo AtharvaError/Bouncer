@@ -22,9 +22,17 @@ The handshake keeps strangers out. The agreed amount and the limits contain a tr
 
 Bouncer compares each payment with what the company agreed to pay, from its own records. The invoice and the agent cannot change that amount.
 
+## Interactive Lab
+
+The demo opens on a ten-step tour of one company, Acme Logistics. The same gateway allows a shipment lookup, blocks a customer export that a note in the record asked for, and holds a ₹75,000 refund until a reviewer approves it. The last step shows the same refund under a different limit, without running it.
+
+After that, 20 scenarios can be changed and compared, from hospital records to software releases. [docs/lab.md](docs/lab.md) has a 90-second script.
+
 ## See it
 
 Double-click `start.bat` on Windows, or run `python3 start.py` on Mac or Linux. You need Python 3.11 or newer, and internet for the first run.
+
+These steps use the invoice demo at http://127.0.0.1:8700/.
 
 1. Give the agent the **honest invoice**. It pays 7,000 on both sides. Under **The evidence**, see who checked what, and in which order.
 2. Give it the **invoice with a trick**. It decides to pay 70,000. The unprotected sandbox pays it. Bouncer stops it, and the evidence shows a valid identity, a granted capability and a refused amount: the company agreed to 7,000.

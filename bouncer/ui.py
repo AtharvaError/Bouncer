@@ -8,7 +8,7 @@ HERE = Path(__file__).parent
 
 def page(name: str) -> HTMLResponse:
     html = (HERE / name).read_text("utf-8")
-    for shared in ("ui.css", "ui.js"):
+    for shared in ("ui.css", "ui.js", "lab.css", "lab-scene.js", "lab.js"):
         html = html.replace(f"/*{shared}*/", (HERE / shared).read_text("utf-8"))
     return HTMLResponse(html, headers={
         "Content-Security-Policy":

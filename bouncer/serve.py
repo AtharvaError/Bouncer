@@ -1,6 +1,7 @@
 """Run one component: python -m bouncer.serve ROLE
 
-ROLE: gateway, service, supplier, procurement, partner-gateway, partner-supplier, partner-buyer
+ROLE: gateway, service, supplier, procurement, partner-gateway, partner-supplier, partner-buyer,
+lab-tools, lab-gateway, lab-agent
 """
 import json
 import os
@@ -9,7 +10,7 @@ import sys
 import httpx
 import uvicorn
 
-from . import agent, gateway, partner_agent, partner_gateway, purchase_service
+from . import agent, gateway, lab, lab_agent, lab_tools, partner_agent, partner_gateway, purchase_service
 from .protocol import PURCHASE
 from .store import Store
 from .trace import send_run
@@ -52,6 +53,16 @@ def build(role: str, env=env):
             return partner_agent.supplier_app(me)
         return partner_agent.buyer_app(
             me, env("PEER_ID"), client("SUPPLIER_URL"), client("SERVICE_URL"))
+    if role == "lab-tools":
+        return lab_tools.create_app(env("DB"), env("TOOL_TOKEN"))
+    if role == "lab-gateway":
+        return lab.create_app(lab.Engine(
+            env("DB"), lab_tools.RemoteTools(client("TOOLS_URL", 5), env("TOOL_TOKEN")), "live",
+            json.loads(env("PEOPLE")), env("ADDRESS")), env("CONSOLE_TOKEN"))
+    if role == "lab-agent":
+        return lab_agent.create_app(
+            lab_agent.AgentBox(env("FOLDER"), env("GATEWAY_URL"), client("GATEWAY_URL", 30)),
+            client("TOOLS_URL"))
     sys.exit(__doc__)
 
 

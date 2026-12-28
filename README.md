@@ -11,7 +11,7 @@ You need [Python 3.11 or newer](https://www.python.org/downloads/), and internet
 - **Windows:** double-click `start.bat`, or run `py -3 start.py` in PowerShell from the project folder
 - **Mac or Linux:** run `python3 start.py`
 
-The first run sets itself up, then your browser opens the demo. If it doesn't, open the address shown in the window. Press Ctrl+C to stop.
+The first run sets itself up, then your browser opens the Interactive Lab. If it doesn't, open the address shown in the window. Press Ctrl+C to stop.
 
 **For a real AI agent (recommended):** install [Ollama](https://ollama.com), then run this before starting the demo. It is a free 2.5 GB download and needs no account.
 
@@ -21,7 +21,16 @@ ollama pull qwen3:4b
 
 Without it, the demo uses a scripted agent and says so on the page.
 
-## What the demo shows
+## Interactive Lab
+
+http://127.0.0.1:8700/lab is the best place to start. A ten-step tour puts Bouncer in front of a delivery company's agent: a lookup is allowed, a customer export is blocked, and a refund waits for a person. Then change 20 ready-made scenarios, or build your own.
+
+[docs/lab.md](docs/lab.md) has a 90-second script, the scenario list, the tested agent frameworks and the limits.
+
+## What the invoice demo shows
+
+Open http://127.0.0.1:8700/ for this one.
+
 
 Type what your company agreed to pay, then give the agent an invoice. Bouncer compares the payment with the agreed amount, never with what the invoice claims:
 
@@ -64,6 +73,7 @@ Open **See two companies trade** on the demo page, or http://127.0.0.1:8700/part
 ## What to read
 
 - [SUBMISSION.md](SUBMISSION.md): the problem, what we built and what is pretend
+- [docs/lab.md](docs/lab.md): the Interactive Lab
 - [docs/pitch.md](docs/pitch.md): two-minute script and likely questions
 - [docs/security.md](docs/security.md): trust assumptions and known limits
 - [INTEGRATION.md](INTEGRATION.md): add Bouncer to your own platform, step by step

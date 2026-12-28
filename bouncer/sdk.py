@@ -25,6 +25,14 @@ class Denied(Exception):
         self.reason = reason
 
 
+class NeedsApproval(Denied):
+    """A person has to decide first. It has not run; ask for `request_id` later."""
+
+    def __init__(self, reason: str, request_id: str | None):
+        super().__init__(reason)
+        self.request_id = request_id
+
+
 class ToolFailed(Exception):
     """The action was allowed, but the tool refused it or the outcome is unknown."""
 
@@ -43,16 +51,18 @@ class Bouncer:
         self.agent_id, self.gateway_url = agent_id, gateway_url
         self._http = http or httpx.Client(base_url=gateway_url, timeout=60)
 
-    def request(self, action: str, tool_input: dict) -> dict:
+    def request(self, action: str, tool_input: dict, **more) -> dict:
         now = int(self._clock())
         return p.sign(self._key, {
             "type": "action", "agent_id": self.agent_id, "gateway": self.gateway_url,
             "action": action, "input": tool_input, "nonce": p.new_nonce(),
-            "issued_at": now, "expires_at": now + p.MAX_LIFETIME})
+            "issued_at": now, "expires_at": now + p.MAX_LIFETIME, **more})
 
     def call(self, action: str, /, **tool_input) -> Any:
         """Run `action` through the gateway and return what the tool answered."""
         answer = self._http.post("/actions", json=self.request(action, tool_input)).json()
+        if answer.get("decision") == "REVIEW":
+            raise NeedsApproval(answer["reason"], answer.get("request_id"))
         if answer.get("decision") != "ALLOW":
             raise Denied(answer.get("reason", "unexpected_answer"))
         if answer["result"] != "done":

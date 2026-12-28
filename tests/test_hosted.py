@@ -135,3 +135,16 @@ def test_a_refused_or_strange_answer_falls_back(monkeypatch):
         monkeypatch.setattr(brain.httpx, "post", lambda url, **_: httpx.Response(
             status, json=body, request=httpx.Request("POST", url)))
         assert brain.decide(showcase.TRICK)["by"] == "scripted"
+
+
+def test_each_visitor_has_their_own_lab(site):
+    assert site.http.get("/lab").status_code == 200
+    offer = site.get(A, "lab/state").json()
+    assert offer["online"] and not any(e["runnable"] for e in offer["examples"])
+    delay = next(p for p in offer["presets"] if p["id"] == "acme-delay")
+    for source in ("live", "simulated"):
+        view = site.post(A, "lab/runs", {"source": source, "scenario": delay, "go": True}).json()
+        assert [r["status"] for r in view["requests"]] == ["done", "done"]
+    assert site.get(B, "lab/state").status_code == 200
+    assert site.get(B, f"lab/runs/{view['run_id']}").status_code == 404
+    assert site.post(A, "lab/examples/python", {}).json()["detail"] == "only_on_your_computer"

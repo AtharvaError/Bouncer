@@ -25,7 +25,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import Field
 
-from . import brain, partner_demo
+from . import brain, lab_demo, partner_demo
 from .agent import Agent
 from .demo import Stack, free_port
 from .protocol import PURCHASE, STEPS, Rejected, Strict, new_nonce
@@ -286,13 +286,16 @@ class World:
             self.revoked = True
 
 
-def create_app(world: World, partners: partner_demo.PartnerWorld | None = None) -> FastAPI:
+def create_app(world: World, partners: partner_demo.PartnerWorld | None = None,
+               lab: lab_demo.Lab | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app):
         yield
         world.stop()
         if partners:
             partners.stop()
+        if lab:
+            lab.stop()
 
     app = FastAPI(title="Bouncer demo", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
@@ -301,6 +304,9 @@ def create_app(world: World, partners: partner_demo.PartnerWorld | None = None) 
     if partners:
         app.include_router(partner_demo.router(partners, ours))
         app.get("/partners")(partner_demo.home)
+    if lab:
+        app.include_router(lab_demo.router(lab, ours))
+        app.get("/lab")(lab_demo.home)
 
     @app.get("/")
     def home():
@@ -357,12 +363,12 @@ def main() -> None:
     port = usable(args.port)
     print("Starting the demo...", flush=True)
     with ThreadPoolExecutor() as pool:
-        both = [pool.submit(World), pool.submit(partner_demo.PartnerWorld)]
-    if any(part.exception() for part in both):
-        for part in both:
+        parts = [pool.submit(World), pool.submit(partner_demo.PartnerWorld), pool.submit(lab_demo.Lab)]
+    if any(part.exception() for part in parts):
+        for part in parts:
             if not part.exception():
                 part.result().stop()
-    world, partners = (part.result() for part in both)
+    world, partners, lab = (part.result() for part in parts)
     if brain.model_ready():
         print(f"Agent: real AI model {brain.MODEL}, running on {brain.HOST}")
         threading.Thread(target=brain.decide, args=(HONEST,), daemon=True).start()  # load it early
@@ -372,11 +378,12 @@ def main() -> None:
     print("\nSign-in codes for the two-company page:")
     for name in ("Finance approver", "Office assistant"):
         print(f"  {name}: {partners.codes[name]}")
-    print(f"\nOpen http://127.0.0.1:{port}/\nTwo companies: http://127.0.0.1:{port}/partners"
+    print(f"\nInteractive Lab: http://127.0.0.1:{port}/lab\nInvoice demo: http://127.0.0.1:{port}/"
+          f"\nTwo companies: http://127.0.0.1:{port}/partners"
           "\nPress Ctrl+C to stop.", flush=True)
     if not args.no_browser:
-        threading.Timer(1, webbrowser.open, [f"http://127.0.0.1:{port}/"]).start()
-    uvicorn.run(create_app(world, partners), host="127.0.0.1", port=port, log_level="warning")
+        threading.Timer(1, webbrowser.open, [f"http://127.0.0.1:{port}/lab"]).start()
+    uvicorn.run(create_app(world, partners, lab), host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":

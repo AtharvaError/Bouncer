@@ -22,6 +22,8 @@ Your AI agent  --signed request-->  Bouncer gateway  --your password-->  Your to
 
 The dashboard sees the agent's name, the action, the amount and the decision. It never gets your tool's password or the rest of the request.
 
+The [Interactive Lab](docs/lab.md) lets you see this working first. It also has tested examples for plain Python, LangGraph, CrewAI and the OpenAI Agents SDK in [examples/lab](examples/lab).
+
 ## What you need
 
 - Python 3.11 or newer, and Git
