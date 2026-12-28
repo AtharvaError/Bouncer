@@ -118,6 +118,7 @@ class World:
             "without": self.unprotected_balance(),
             "with": OPENING_BALANCE - sum(row["amount"] for row in service["purchases"]),
             "attempted_blocked_value": overview["attempted_blocked_value"],
+            "records": overview["records"],
             "limit": policy["max_amount"], "daily": policy["daily_max"], "revoked": self.revoked,
             "model": brain.MODEL if brain.model_ready() else None,
             "log": sorted(

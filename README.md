@@ -66,7 +66,7 @@ Open **See two companies trade** on the demo page, or http://127.0.0.1:8700/part
 - [SUBMISSION.md](SUBMISSION.md): the problem, what we built and what is pretend
 - [docs/pitch.md](docs/pitch.md): two-minute script and likely questions
 - [docs/security.md](docs/security.md): trust assumptions and known limits
-- [docs/using-bouncer.md](docs/using-bouncer.md): how a company would install it
+- [INTEGRATION.md](INTEGRATION.md): add Bouncer to your own platform, step by step
 
 ## Other ways to run it
 

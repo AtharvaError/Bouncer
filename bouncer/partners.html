@@ -35,7 +35,7 @@ code{font:13px/20px Consolas,"Cascadia Mono",monospace}
 <div class="box"><h3>Before the agent pays</h3><div class="pick" style="margin:0"><button id="withdraw" class="risk">Northwind withdraws access</button><button id="revoke" class="risk">Demo Startup revokes its agent</button><button id="policy">Demo Startup changes its policy</button></div>
 <h3>Other things to try</h3><div class="pick" style="margin:0"><button data-probe="read_invoices">Read invoices</button><button data-probe="direct">Go around Bouncer</button><button data-probe="three_over">Send three orders over the limit</button></div></div></section>
 <section class="panel"><h2>The reviewer</h2><div id="reviewer"></div></section>
-<section class="panel"><h2>What each program recorded</h2><p class="muted small">Newest first. Run <code id="run"></code></p><ol class="seq" id="seq" style="margin-top:12px"></ol></section>
+<section class="panel"><h2>What each program recorded</h2><p class="muted small">Newest first. Run <code id="run"></code></p><p class="muted small" id="sealed"></p><ol class="seq" id="seq" style="margin-top:12px"></ol></section>
 <section class="panel" id="analyst"><h2 tabindex="-1" id="ah">Analyst</h2><p class="muted small">It only reads records. It cannot approve, pay or change a policy</p><div id="why" aria-live="polite"></div>
 <div class="box"><h3>Patterns across all runs</h3><ul id="incidents" class="lines" style="width:100%"></ul></div></section>
 </main>
@@ -85,7 +85,7 @@ $('why').replaceChildren(el('ol','lines',...x.lines.map(l=>el('li','',l.event_id
 const r=await api('explain/'+id+'/ai');if(mine!==turn)return;
 if(r.source==='rules')ai.replaceChildren(el('p','','No AI summary. The rule-based explanation above comes straight from the records.'),el('p','muted small',r.note+'.'));
 else ai.replaceChildren(el('p','muted small','Written by '+r.source+'. It can be wrong; the records above decide'),el('p','',r.summary),el('p','',el('b','','Possible reason: '),r.possible_explanation),el('p','',el('b','','A person could: '),r.follow_up),el('p','small','Based on: ',...r.event_ids.flatMap((e,i)=>[i?', ':'',cite(e,'record '+(i+1))])))}catch(e){if(mine===turn)problem(e.message)}}
-function show(){if(!view)return lock();$('run').textContent=view.run_id;$('cards').replaceChildren(...view.passports.sort((a,b)=>(b.org===view.org)-(a.org===view.org)).map(card));
+function show(){if(!view)return lock();$('run').textContent=view.run_id;sealed('sealed',view.records);$('cards').replaceChildren(...view.passports.sort((a,b)=>(b.org===view.org)-(a.org===view.org)).map(card));
 const s=view.session,held=s?Object.entries(s.withheld):[];$('grants').replaceChildren(...(s?[el('b','','This session may: '+caps(s.capabilities)+'. '),...held.map(([c,w])=>CAP[c]+' was asked for but not granted: missing from '+w.map(x=>LACK[x]).join(' and ')+'. ')]:['The agents have no session in this run.']));
 const p=view.policy;$('rule').textContent='Up to '+rupees(p.review_above)+' is automatic. Up to '+rupees(p.max_amount)+' needs a person. More is refused';
 showOrder();showReviewer();$('seq').replaceChildren(...[...view.timeline].reverse().map(item));

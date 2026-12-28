@@ -63,6 +63,7 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
              facts.get("scope"), decision, reason, facts.get("policy_version"),
              "pending" if decision == "ALLOW" and facts["action"] == p.PURCHASE
              else "not_executed" if decision == "DENY" else "n/a"))
+        store.seal(db, "audit", "decision_id", decision_id)
         if RUN.get():  # a label for the demo page, never part of a decision
             db.execute("INSERT INTO audit_runs VALUES (?,?,?)",
                        (decision_id, RUN.get(), time.time()))
@@ -229,6 +230,7 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
         with store.tx() as db:
             db.execute("UPDATE audit SET execution=? WHERE decision_id=?",
                        (execution, decision_id))
+            store.seal(db, "audit", "decision_id", decision_id)
         body = {"decision": "ALLOW", "reason": "allowed",
                 "decision_id": decision_id, "execution": execution}
         return JSONResponse(body, 201 if execution == "executed" else 502)
@@ -349,6 +351,7 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
                 "SELECT COALESCE(SUM(amount), 0) AS n FROM audit "
                 "WHERE action=? AND decision='DENY'", (p.PURCHASE,))[0]["n"],
             "service": events,
+            "records": store.check_seals("audit", "decision_id"),
         }
 
     @app.get("/", response_class=HTMLResponse)

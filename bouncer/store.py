@@ -1,7 +1,15 @@
 """Gateway storage. Holds public keys only; no private key or credential."""
+import hashlib
+import json
 import sqlite3
 from contextlib import contextmanager
 
+# Each seal covers a copy of one record and the seal before it, so changing or removing
+# an earlier record breaks every seal after it.
+SEALS = """;
+CREATE TABLE IF NOT EXISTS seals (
+    seq INTEGER PRIMARY KEY, record_id TEXT NOT NULL, body TEXT NOT NULL, seal TEXT NOT NULL)
+"""
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS agents (
     agent_id TEXT PRIMARY KEY, owner TEXT NOT NULL, public_key TEXT NOT NULL UNIQUE,
@@ -25,8 +33,12 @@ CREATE TABLE IF NOT EXISTS agreed_orders (
     order_ref TEXT PRIMARY KEY, amount INTEGER NOT NULL, unpaid INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_runs (
     decision_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, at REAL NOT NULL);
-CREATE INDEX IF NOT EXISTS audit_spend ON audit (agent_id, at);
-"""
+CREATE INDEX IF NOT EXISTS audit_spend ON audit (agent_id, at)
+""" + SEALS
+
+
+def next_seal(previous: str, body: str) -> str:
+    return hashlib.sha256(f"{previous}\n{body}".encode()).hexdigest()
 
 
 class Database:
@@ -47,6 +59,29 @@ class Database:
             db.execute("COMMIT")
         finally:
             db.close()  # closing without COMMIT rolls back
+
+    def seal(self, db, table: str, key: str, record_id: str) -> None:
+        """Seal a record as it is now, in the transaction that wrote it."""
+        row = db.execute(f"SELECT * FROM {table} WHERE {key}=?", (record_id,)).fetchone()
+        last = db.execute("SELECT seal FROM seals ORDER BY seq DESC LIMIT 1").fetchone()
+        body = json.dumps(dict(row), sort_keys=True)
+        db.execute("INSERT INTO seals (record_id, body, seal) VALUES (?,?,?)",
+                   (record_id, body, next_seal(last["seal"] if last else "", body)))
+
+    def check_seals(self, table: str, key: str) -> dict:
+        """Compare every record with its latest seal, and every seal with the one before."""
+        # shortcut: rereads everything each time; check from a saved point once logs grow large.
+        with self.tx() as db:
+            seals = db.execute("SELECT * FROM seals ORDER BY seq").fetchall()
+            now = {row[key]: json.dumps(dict(row), sort_keys=True)
+                   for row in db.execute(f"SELECT * FROM {table}")}
+        last, sealed = "", {}
+        for entry in seals:
+            last = next_seal(last, entry["body"])
+            if entry["seal"] != last:
+                return {"intact": False, "checked": len(now)}
+            sealed[entry["record_id"]] = entry["body"]
+        return {"intact": sealed == now, "checked": len(now)}
 
     def rows(self, sql: str, args=()) -> list[dict]:
         with self.tx() as db:

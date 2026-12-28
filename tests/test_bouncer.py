@@ -418,3 +418,25 @@ def test_an_agreed_order_is_paid_once_and_never_for_more(world):
     assert world.buyer.purchase("Laptops", 3000, ref)["decision"] == "ALLOW"
     assert_denied(world, world.buyer.purchase("Laptops", 1, ref), "order_already_paid")
     assert sorted(world.executed()) == [3000, 4000]
+
+
+@pytest.mark.parametrize("change", [
+    "UPDATE audit SET amount=1 WHERE decision='DENY' AND amount=10001",
+    "UPDATE audit SET execution='failed' WHERE execution='executed'",
+    "DELETE FROM audit WHERE decision='DENY'",
+    "INSERT INTO audit SELECT 'extra', at, agent_id, identity_verified, target, action, amount, "
+    "session_id, scope, decision, reason, policy_version, execution FROM audit LIMIT 1",
+    "DELETE FROM seals WHERE seq=2",
+    # Changing a record and its own seal's copy still breaks the chain.
+    "UPDATE seals SET body=replace(body, '10001', '1')"])
+def test_a_record_changed_afterwards_is_noticed(world, change):
+    def check():
+        return world.gateway.get("/admin/overview", headers=world.admin).json()["records"]
+
+    world.connect()
+    assert world.buyer.purchase("Laptops", 7000)["decision"] == "ALLOW"
+    assert_denied(world, world.buyer.purchase("Laptops", 10_001), "amount_exceeds_limit")
+    assert check() == {"intact": True, "checked": len(world.audit())}
+    with world.store.tx() as db:
+        assert db.execute(change).rowcount
+    assert check()["intact"] is False

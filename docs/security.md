@@ -19,7 +19,7 @@ The first two sections cover the hackathon demo. The SaaS foundation is covered 
 3. **An agent can misuse what it is allowed to do.** Bouncer limits a hijacked or manipulated agent; it does not detect one.
 4. **Revocation affects the next action.** A purchase already approved and sent to the service is not recalled.
 5. **Uncertain outcomes.** If the purchase service stops responding, the audit log says `unknown`. Nothing retries or reconciles it.
-6. **The audit log can be edited** by anyone with write access to the database file. It is neither signed nor hash-chained. Malformed JSON, and direct requests to the purchase service, are not in it. The service keeps its own list of rejected direct requests.
+6. **Changed records are noticed, not prevented.** In both demos, each gateway record is sealed with a SHA-256 hash that also covers the seal before it. Both pages recheck every seal and warn if a record was changed, added or removed. Someone with write access to the database who knows the method could still rebuild the whole chain, or cut off the newest records along with their seals. Catching that needs the latest seal kept somewhere they cannot reach. A warning does not stop payments. The SaaS version's records are not sealed. Malformed JSON, and direct requests to the purchase service, are not in it. The service keeps its own list of rejected direct requests.
 7. **No protection from flooding.** Unauthenticated requests can fill the audit log.
 8. **Keys last for one run.** Agents create keys in memory at startup. There is no key storage, rotation or recovery, and revocation is permanent.
 9. **One shared admin token.** There are no user accounts or roles.

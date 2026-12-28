@@ -38,7 +38,7 @@ textarea{font:15px/22px Consolas,"Cascadia Mono",monospace;color:inherit;width:1
 <div class="foot"><button id="revoke" class="risk">Revoke the agent</button><button id="reset">Start over</button><span class="muted small" id="shake"></span></div></section>
 <section class="panel wide" id="proof" hidden><h2>3. The evidence</h2><p class="muted small">Read back from what each program recorded for this run only. <a id="raw" target="_blank" rel="noopener">See the raw records</a></p>
 <div class="facts"><dl id="facts"></dl><div><div class="names" aria-hidden="true"><span>Procurement agent</span><span>Supplier agent</span><span>Bouncer gateway</span><span>Mock purchase service</span></div><ol class="seq" id="seq"></ol></div></div></section>
-<section class="panel wide"><h2>Every payment request since the last start</h2><p class="muted small" id="blocked"></p><div class="log"><ol id="log"></ol></div></section>
+<section class="panel wide"><h2>Every payment request since the last start</h2><p class="muted small" id="blocked"></p><p class="muted small" id="sealed"></p><div class="log"><ol id="log"></ol></div></section>
 </main>
 <script>
 /*ui.js*/
@@ -51,7 +51,7 @@ const no=x.decision==='DENY',paid=x.execution==='executed';return el('li','row',
 function show(s){$('bal-without').textContent=units(s.without);$('bal-with').textContent=units(s.with);$('bal-without').className=s.without<0?'stop':'';
 $('rule').textContent='Bouncer keeps the bank password. Limits: '+units(s.limit)+' a payment, '+units(s.daily)+' in 24 hours';
 $('model').textContent=s.model?'Real AI agent: '+s.model+', running on this computer. Purchases are simulated.':'Scripted agent, no AI model found. Purchases are simulated.';
-$('blocked').textContent='Attempted blocked value: '+units(s.attempted_blocked_value)+' (total of all payment requests the gateway refused)';for(const k of['over_limit','impostor','replay','around'])$(k).disabled=busy||s.revoked;$('revoke').disabled=busy||s.revoked;$('go').disabled=busy||s.revoked;$('go').textContent=s.revoked?'The agent is revoked. Start over first':'Give it to the agent';$('reset').className=s.revoked?'main':'';$('revoke').textContent=s.revoked?'Agent revoked. Start over to register a new one':'Revoke the agent';draw('log',s.log,row,'Nothing yet')}
+sealed('sealed',s.records);$('blocked').textContent='Attempted blocked value: '+units(s.attempted_blocked_value)+' (total of all payment requests the gateway refused)';for(const k of['over_limit','impostor','replay','around'])$(k).disabled=busy||s.revoked;$('revoke').disabled=busy||s.revoked;$('go').disabled=busy||s.revoked;$('go').textContent=s.revoked?'The agent is revoked. Start over first':'Give it to the agent';$('reset').className=s.revoked?'main':'';$('revoke').textContent=s.revoked?'Agent revoked. Start over to register a new one':'Revoke the agent';draw('log',s.log,row,'Nothing yet')}
 function say(...kids){clearInterval(clock);$('said').className='';$('said').replaceChildren(...kids)}
 // Shown for as long as the agent really is working, with the seconds counting.
 function think(title,hint){const began=Date.now(),time=el('span','small','');time.setAttribute('aria-hidden','true');say(el('b','',title,el('span','dots',el('i',''),el('i',''),el('i',''))),el('p','',hint),time);$('said').className='thinking';

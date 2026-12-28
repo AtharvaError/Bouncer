@@ -93,4 +93,4 @@ Python, FastAPI, SQLite and the `cryptography` library. The AI model runs locall
 
 ## What comes next
 
-We also built the first version of the product companies would install: a gateway they run beside their own tools, a Python SDK, and a dashboard with separate company accounts. See [how a customer uses it](docs/using-bouncer.md). Next steps are hosting it securely and testing it with AI automation startups.
+We also built the first version of the product companies would install: a gateway they run beside their own tools, a Python SDK, and a dashboard with separate company accounts. See [the integration guide](INTEGRATION.md). Next steps are hosting it securely and testing it with AI automation startups.

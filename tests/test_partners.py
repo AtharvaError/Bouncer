@@ -591,3 +591,16 @@ def test_a_run_shows_the_other_probes(page_api):
     told = page_api.get(f"/api/partners/explain/{focus['event_id']}").json()
     assert told["purchases_recorded"] == 0 and told["incidents"]
     assert page_api.get("/api/partners/explain/none").status_code == 404
+
+
+def test_a_changed_decision_is_noticed(world):
+    def check():
+        return world.call("GET", "/overview?run_id=x", f"{A}/viewer").json()["records"]
+
+    world.connect()
+    world.order(400_000)
+    everything = world.store.rows("SELECT * FROM events")  # both companies
+    assert check() == {"intact": True, "checked": len(everything)}
+    with world.store.tx() as db:
+        assert db.execute("UPDATE events SET amount=1 WHERE amount=400000").rowcount
+    assert check()["intact"] is False

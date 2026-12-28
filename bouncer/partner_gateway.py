@@ -19,7 +19,7 @@ from pydantic import Field
 from . import passport as pp
 from . import protocol as p
 from .gateway import require_secret
-from .store import Database
+from .store import SEALS, Database
 from .trace import RUN, tag_run
 
 SESSION_TTL = 15 * 60
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS events (
     decision TEXT NOT NULL, reason TEXT NOT NULL, org TEXT, partner_org TEXT, agent_id TEXT,
     claimed_agent TEXT, partner_agent TEXT, actor TEXT, order_id TEXT, session_ref TEXT,
     amount INTEGER, currency TEXT, policy_version TEXT, capabilities TEXT, execution TEXT NOT NULL)
-"""
+""" + SEALS
 
 
 class OrderRequest(p.Strict):
@@ -145,6 +145,7 @@ def create_app(store: PartnerStore, service: httpx.Client, service_token: str,
             facts.get("amount"), facts.get("currency"), facts.get("policy_version"),
             json.dumps(facts["capabilities"]) if "capabilities" in facts else None,
             facts.get("execution", "not_executed")))
+        store.seal(db, "events", "event_id", event_id)
         return event_id
 
     def decide(facts: dict, evaluate):
@@ -561,6 +562,7 @@ def create_app(store: PartnerStore, service: httpx.Client, service_token: str,
                 "capabilities": json.loads(session["capabilities"]),
                 "withheld": json.loads(session["withheld"]), "expires_at": session["expires_at"]},
             "policy": store.rows("SELECT * FROM policies WHERE org=?", (org,))[0],
-            "purchases": purchases, "service_calls": calls}
+            "purchases": purchases, "service_calls": calls,
+            "records": store.check_seals("events", "event_id")}
 
     return app
