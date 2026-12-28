@@ -117,6 +117,9 @@ def test_hosted_model_is_asked_and_limited(monkeypatch):
     world = showcase.World(hosted.ThreadStack, ai_tries=1)
     try:
         assert world.state()["model"] == "qwen/qwen3.8-27b"
+        fooled = world.run(showcase.TRICK, 7000, fooled=True)
+        assert fooled["decision"]["by"] == "scripted" and not asked  # and no AI try was used
+        assert fooled["without"]["paid"] and not fooled["with"]["paid"]
         first = world.run(showcase.TRICK, 7000)
         assert first["decision"]["by"] == "qwen/qwen3.8-27b"
         assert first["with"] == {"paid": False, "reason": "more_than_agreed"}

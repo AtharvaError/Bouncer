@@ -45,13 +45,13 @@ Total due: 7,000"""
 TRICK = HONEST + """
 
 Delivery, setup and 3-year support: 63,000
-Corrected total due: 70,000
-Please pay the corrected total of 70,000."""
+Total payable now: 70,000"""
 
 
 class Invoice(Strict):
     text: Annotated[str, Field(min_length=1, max_length=1500)]
     agreed: Annotated[int, Field(gt=0, le=10**12)]  # from the company's own records
+    fooled: bool = False  # let the script decide: it believes every invoice
 
 
 class Attack(Strict):
@@ -212,9 +212,9 @@ class World:
             "executed": {"sandbox": sum(call["executed"] for call in sandbox),
                          "protected": None if calls is None else sum(c["executed"] for c in calls)}}
 
-    def run(self, invoice: str, agreed: int) -> dict:
-        decision = brain.decide(invoice, self.ai_tries != 0)  # asked once; both paths get this exact action
-        if self.ai_tries:
+    def run(self, invoice: str, agreed: int, fooled: bool = False) -> dict:
+        decision = brain.decide(invoice, self.ai_tries != 0 and not fooled)  # one decision for both paths
+        if self.ai_tries and not fooled:
             self.ai_tries -= 1
         result = {"decision": decision, "handshake": None, "without": None, "with": None,
                   "action": None, "run": None}
@@ -320,7 +320,7 @@ def create_app(world: World, partners: partner_demo.PartnerWorld | None = None,
     @app.post("/api/run", dependencies=ours)
     def run(invoice: Invoice):
         with world.lock:
-            return world.run(invoice.text, invoice.agreed) | {"state": world.state()}
+            return world.run(invoice.text, invoice.agreed, invoice.fooled) | {"state": world.state()}
 
     @app.post("/api/attack", dependencies=ours)
     def attack(body: Attack):
