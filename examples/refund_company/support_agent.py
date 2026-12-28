@@ -1,14 +1,14 @@
-"""The customer's agent. Before Aegis Agent it held the payments API key itself.
+"""The customer's agent. Before Bouncer it held the payments API key itself.
 
 `refund` is an ordinary function, so it can be given to any agent framework as a tool.
 """
 import json
 import sys
 
-from agentshield.sdk import AgentShield, Denied
+from bouncer.sdk import Bouncer, Denied
 
 key_file, gateway_url, wanted = sys.argv[1:4]
-shield = AgentShield("support-agent", key_file, gateway_url)
+shield = Bouncer("support-agent", key_file, gateway_url)
 
 
 def refund(order_id: str, amount: int) -> str:

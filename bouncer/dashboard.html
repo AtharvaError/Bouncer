@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>A² | Aegis Agent</title>
+<title>Bouncer</title>
 <style>
 /*ui.css*/
 </style></head><body>
-<header class="bar"><h1>A² | Aegis Agent</h1><p class="muted small" id="updated">Local prototype with simulated purchases</p></header>
+<header class="bar"><h1>Bouncer</h1><p class="muted small" id="updated">Local prototype with simulated purchases</p></header>
 <section id="login" class="panel"><h2>Open the control desk</h2><p class="muted">Paste the admin token that the demo command printed in your terminal. It changes every run.</p><form><label>Admin token<input type="password" id="token" autocomplete="off" required></label><button class="main">Open</button></form><p id="status" class="stop" role="alert"></p></section>
 <main hidden>
 <p id="problem" class="stop" role="alert" hidden></p>
@@ -55,5 +55,5 @@ async function act(work){try{await work?.();await refresh();$('problem').hidden=
 $('login').querySelector('form').onsubmit=async e=>{e.preventDefault();token=$('token').value.trim();try{await refresh();$('token').value='';$('login').hidden=true;main.hidden=false;clearInterval(timer);timer=setInterval(act,2000)}catch(x){$('status').textContent=x.message}};
 $('limit').onsubmit=e=>{e.preventDefault();act(()=>api('/admin/policy',{method:'PUT',body:JSON.stringify({max_amount:Number($('max').value),daily_max:Number($('daily').value)})}))};
 $('filter').onchange=()=>act();
-$('export').onclick=()=>{const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));a.download='agentshield-audit.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('export').onclick=()=>{const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));a.download='bouncer-audit.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 </script></body></html>

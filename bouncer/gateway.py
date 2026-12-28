@@ -43,7 +43,7 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
                admin_token: str, clock=time.time) -> FastAPI:
     require_secret(service_token)
     require_secret(admin_token)
-    app = FastAPI(title="Aegis Agent gateway", dependencies=[Depends(tag_run)])
+    app = FastAPI(title="Bouncer gateway", dependencies=[Depends(tag_run)])
     service_auth = {"Authorization": f"Bearer {service_token}"}
 
     def now() -> int:

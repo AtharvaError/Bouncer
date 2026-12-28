@@ -5,7 +5,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from agentshield import brain, demo, showcase
+from bouncer import brain, demo, showcase
 
 
 @pytest.fixture(scope="module")
@@ -20,7 +20,7 @@ def judge():
     patch.setattr(brain, "MODEL", "none")
     patch.setattr(demo.Stack, "start", remember)
     world = showcase.World()
-    with TestClient(showcase.create_app(world), headers={"X-AgentShield": "1"}) as client:
+    with TestClient(showcase.create_app(world), headers={"X-Bouncer": "1"}) as client:
         client.world, client.settings = world, settings[:5]
         yield client
     patch.undo()

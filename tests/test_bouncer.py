@@ -11,9 +11,9 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from agentshield import agent as agents
-from agentshield import gateway, protocol as p, purchase_service
-from agentshield.store import Store
+from bouncer import agent as agents
+from bouncer import gateway, protocol as p, purchase_service
+from bouncer.store import Store
 
 SERVICE_TOKEN, ADMIN_TOKEN = "s" * 40, "a" * 40
 BUYER, SELLER = "procurement-agent", "supplier-agent"
@@ -393,7 +393,7 @@ def test_no_private_key_or_credential_is_stored_or_logged(world, caplog):
 
 
 def test_demo_runs_across_separate_processes():
-    result = subprocess.run([sys.executable, "-m", "agentshield.demo", "--port", "0"],
+    result = subprocess.run([sys.executable, "-m", "bouncer.demo", "--port", "0"],
                             cwd=Path(__file__).parent.parent, capture_output=True,
                             text=True, timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr

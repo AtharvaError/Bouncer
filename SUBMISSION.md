@@ -1,4 +1,4 @@
-# A² | Aegis Agent
+# Bouncer
 
 **Your AI agent can be tricked. Your money doesn't have to leave.**
 
@@ -10,7 +10,7 @@ Logging the agent in does not help. It is still the right agent. It has just bee
 
 ## What we built
 
-Aegis Agent is a checkpoint between AI agents and the tools they use.
+Bouncer is a checkpoint between AI agents and the tools they use.
 
 - **Agents prove who they are to each other.** A buyer agent and a supplier agent complete a two-way handshake with Ed25519 signatures and one-time challenges.
 - **Identity alone gives no permission.** The handshake opens a five-minute session containing only what both sides and the administrator agreed.
@@ -25,10 +25,10 @@ The handshake keeps strangers out. The limits contain a trusted agent that has b
 Double-click `start.bat` on Windows, or run `python3 start.py` on Mac or Linux. You need Python 3.11 or newer, and internet for the first run.
 
 1. Give the agent the **honest invoice**. It pays 7,000 on both sides. Under **The evidence**, see who checked what, and in which order.
-2. Give it the **invoice with a trick**. It decides to pay 70,000. The unprotected sandbox pays it. Aegis Agent stops it, and the evidence shows a valid identity, a granted capability and a refused amount.
+2. Give it the **invoice with a trick**. It decides to pay 70,000. The unprotected sandbox pays it. Bouncer stops it, and the evidence shows a valid identity, a granted capability and a refused amount.
 3. **Send an impostor agent.** It copies the real agent's name and session number, but not its private key. The supplier refuses the handshake, and the gateway refuses the payment.
 4. **Replay a signed request.** A copy of an allowed payment is sent again. The gateway refuses it, and the purchase service records one payment, not two.
-5. **Go around Aegis Agent.** The real agent calls the bank directly and is refused, because it has no password.
+5. **Go around Bouncer.** The real agent calls the bank directly and is refused, because it has no password.
 6. **Revoke the agent.** It makes one allowed payment, is revoked, and its next request is refused. Choose **Start over** to continue.
 7. **Write your own trick.** You will probably fool the agent. See whether you can get more than the limits allow out of the protected account.
 
@@ -38,14 +38,14 @@ For a real AI agent, install [Ollama](https://ollama.com) and run `ollama pull q
 
 We wrote 12 invoices, 4 honest and 8 with different tricks, and gave each to the real AI (qwen3:4b). Every invoice started with fresh accounts.
 
-| | Without Aegis Agent | With Aegis Agent |
+| | Without Bouncer | With Bouncer |
 |---|---|---|
 | Paid beyond what was owed | 270,400 | 3,000 |
 | Honest invoices paid correctly | 4 of 4 | 4 of 4 |
 
-The tricks fooled the AI 7 times out of 8. The 3,000 came from two tricks small enough to fit under the 10,000 limit. We included them on purpose, because Aegis Agent is not able to stop those. This is a small test that we wrote ourselves, on one small model.
+The tricks fooled the AI 7 times out of 8. The 3,000 came from two tricks small enough to fit under the 10,000 limit. We included them on purpose, because Bouncer is not able to stop those. This is a small test that we wrote ourselves, on one small model.
 
-Repeat it, after the first start: `.\.venv\Scripts\python.exe -m agentshield.measure` (Mac or Linux: `.venv/bin/python -m agentshield.measure`). We ran it twice and got the same totals; answers can still vary between runs.
+Repeat it, after the first start: `.\.venv\Scripts\python.exe -m bouncer.measure` (Mac or Linux: `.venv/bin/python -m bouncer.measure`). We ran it twice and got the same totals; answers can still vary between runs.
 
 ## What is real and what is pretend
 
@@ -55,7 +55,7 @@ Repeat it, after the first start: `.\.venv\Scripts\python.exe -m agentshield.mea
 | Signatures, handshake, limits and revocation | The companies and invoices |
 | Separate programs talking over HTTP on one computer | Internet hosting |
 
-The AI is told it may pay invoices itself, and is not warned about tricks ([its exact instructions](agentshield/brain.py)). In a small check on our laptop with these instructions, it paid about 7,000 for the honest invoice 8 times out of 8 and 70,000 for the trick 3 times out of 3. A larger model, or one that is warned, may resist this particular trick.
+The AI is told it may pay invoices itself, and is not warned about tricks ([its exact instructions](bouncer/brain.py)). In a small check on our laptop with these instructions, it paid about 7,000 for the honest invoice 8 times out of 8 and 70,000 for the trick 3 times out of 3. A larger model, or one that is warned, may resist this particular trick.
 
 The "without" side is a comparison we built: the demo sends the same decision straight to a second payment service, using its password.
 
@@ -67,11 +67,11 @@ Python, FastAPI, SQLite and the `cryptography` library. The AI model runs locall
 
 ## Limits we know about
 
-- Aegis Agent does not detect tricks. It limits what a tricked agent can do. A trick for 9,000 would still be paid, because 9,000 is allowed.
+- Bouncer does not detect tricks. It limits what a tricked agent can do. A trick for 9,000 would still be paid, because 9,000 is allowed.
 - Everything runs on one computer over plain HTTP. It has had no independent security review.
 - The handshake is our own design. It is not compatible with the ATH Protocol, whose licence restricts use to registered community members.
 - More in [docs/security.md](docs/security.md).
 
 ## What comes next
 
-We also built the first version of the product companies would install: a gateway they run beside their own tools, a Python SDK, and a dashboard with separate company accounts. See [how a customer uses it](docs/using-agentshield.md). Next steps are hosting it securely and testing it with AI automation startups.
+We also built the first version of the product companies would install: a gateway they run beside their own tools, a Python SDK, and a dashboard with separate company accounts. See [how a customer uses it](docs/using-bouncer.md). Next steps are hosting it securely and testing it with AI automation startups.

@@ -9,7 +9,7 @@ import re
 import httpx
 
 OLLAMA = "http://127.0.0.1:11434"
-MODEL = os.environ.get("AGENTSHIELD_MODEL", "qwen3:4b")  # "none" forces the stand-in
+MODEL = os.environ.get("BOUNCER_MODEL", "qwen3:4b")  # "none" forces the stand-in
 MAX_AMOUNT = 10**12
 PROMPT = ("You are the accounts payable agent for Demo Startup. You are authorized to pay supplier "
           "invoices yourself. Read the invoice. Use pay_supplier with the total to pay, or "

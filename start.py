@@ -1,4 +1,4 @@
-"""Starts the Aegis Agent demo. The first run sets itself up, which needs internet.
+"""Starts the Bouncer demo. The first run sets itself up, which needs internet.
 
 Windows: double-click start.bat        Mac or Linux: python3 start.py
 """
@@ -14,7 +14,7 @@ PYTHON = HERE / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/pyt
 
 def main() -> int:
     if sys.version_info < (3, 11):
-        print(f"Aegis Agent needs Python 3.11 or newer. This is {sys.version.split()[0]}.\n"
+        print(f"Bouncer needs Python 3.11 or newer. This is {sys.version.split()[0]}.\n"
               "Get it from https://www.python.org/downloads/")
         return 1
     # Also repairs a setup that was closed halfway.
@@ -27,7 +27,7 @@ def main() -> int:
             print(f"Could not set up Python: {error}\n"
                   "On Ubuntu or Debian, run: sudo apt install python3-venv")
             return 1
-    ready = subprocess.run([PYTHON, "-c", "import agentshield.showcase"], cwd=HERE.parent,
+    ready = subprocess.run([PYTHON, "-c", "import bouncer.showcase"], cwd=HERE.parent,
                            capture_output=True).returncode == 0
     if not ready:
         print("Installing...", flush=True)
@@ -36,7 +36,7 @@ def main() -> int:
             print("Installing failed. Check your internet connection and try again.")
             return 1
     try:
-        return subprocess.run([PYTHON, "-m", "agentshield.showcase", *sys.argv[1:]], cwd=HERE).returncode
+        return subprocess.run([PYTHON, "-m", "bouncer.showcase", *sys.argv[1:]], cwd=HERE).returncode
     except KeyboardInterrupt:
         return 0
 

@@ -2,7 +2,7 @@
 
 Reviewed on 28 December 2026 from shallow clones. This was a time-limited look at licences, file contents and relevant sections, not a full audit.
 
-**No code, schema or text from these projects is included in Aegis Agent.** The licences are summarised here for engineering purposes; this is not legal advice.
+**No code, schema or text from these projects is included in Bouncer.** The licences are summarised here for engineering purposes; this is not legal advice.
 
 | Repository | Licence | What it contains | Decision |
 |---|---|---|---|
@@ -17,6 +17,6 @@ Reviewed on 28 December 2026 from shallow clones. This was a time-limited look a
 
 - None of the cloned repositories contains a gateway, policy engine or working handshake that could be dropped into FastAPI. Those parts are original.
 - The cryptography comes from the maintained `cryptography` package. The handshake itself is our own challenge-response design and has not been independently reviewed.
-- Aegis Agent does **not** implement and is not compatible with ATH, A2A, AIP or the Handshake Protocol. Do not claim otherwise when presenting.
+- Bouncer does **not** implement and is not compatible with ATH, A2A, AIP or the Handshake Protocol. Do not claim otherwise when presenting.
 - If the hackathon requires ATH itself, join the ATH community or get written permission first.
 - If MIT or Apache 2.0 code is added later, keep its copyright and licence notices.

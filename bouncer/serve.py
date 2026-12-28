@@ -1,4 +1,4 @@
-"""Run one component: python -m agentshield.serve gateway|service|supplier|procurement"""
+"""Run one component: python -m bouncer.serve gateway|service|supplier|procurement"""
 import os
 import sys
 
@@ -12,9 +12,9 @@ from .trace import send_run
 
 
 def env(name: str) -> str:
-    value = os.environ.get(f"AGENTSHIELD_{name}")
+    value = os.environ.get(f"BOUNCER_{name}")
     if not value:
-        sys.exit(f"AGENTSHIELD_{name} is not set; refusing to start")
+        sys.exit(f"BOUNCER_{name} is not set; refusing to start")
     return value
 
 

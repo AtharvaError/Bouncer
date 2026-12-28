@@ -10,9 +10,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
-from agentshield import cloud, edge, protocol as p
-from agentshield.sdk import AgentShield, Denied, ToolFailed, new_agent
-from agentshield.ui import page
+from bouncer import cloud, edge, protocol as p
+from bouncer.sdk import Bouncer, Denied, ToolFailed, new_agent
+from bouncer.ui import page
 
 TOOL_KEY, PASSWORD = "tool-secret-" + "k" * 30, "a long enough password"
 URL, REFUND = "http://gateway.test", "refund:create"
@@ -36,7 +36,7 @@ class Company:
 
     def __init__(self, world, name):
         self.world, self.name, self.tool = world, name, Tool()
-        self.web = TestClient(world.app, headers={"X-AgentShield": "1"})
+        self.web = TestClient(world.app, headers={"X-Bouncer": "1"})
         assert self.web.post("/api/signup", json={
             "company": name, "email": f"owner@{name}.example",
             "password": PASSWORD}).status_code == 201
@@ -60,7 +60,7 @@ class Company:
     def add_agent(self, agent_id):
         key_file, code = new_agent(agent_id, str(self.world.path / self.name))
         assert self.web.post("/api/agents", json={"code": code}).status_code == 201
-        return AgentShield(agent_id, str(key_file), URL, self.edge, self.world.clock)
+        return Bouncer(agent_id, str(key_file), URL, self.edge, self.world.clock)
 
     def allow(self, action=REFUND, max_amount=5000, daily_max=8000):
         assert self.web.put("/api/rules", json={
@@ -282,7 +282,7 @@ def test_a_gateway_cannot_rewrite_finished_history(acme):
 # --- accounts -------------------------------------------------------------
 
 def test_every_dashboard_endpoint_needs_a_login(acme, world):
-    stranger = TestClient(world.app, headers={"X-AgentShield": "1"})
+    stranger = TestClient(world.app, headers={"X-Bouncer": "1"})
     for method, path in [("GET", "overview"), ("POST", "gateway-key"), ("POST", "agents"),
                          ("POST", "agents/support-agent/revoke"), ("PUT", "rules"),
                          ("DELETE", "rules?agent_id=support-agent&action=refund:create")]:
@@ -293,11 +293,11 @@ def test_every_dashboard_endpoint_needs_a_login(acme, world):
 
 
 def test_changes_from_other_websites_are_refused(acme):
-    assert acme.web.post("/api/gateway-key", headers={"X-AgentShield": ""}).status_code == 403
+    assert acme.web.post("/api/gateway-key", headers={"X-Bouncer": ""}).status_code == 403
 
 
 def test_login_logout_and_expiry(acme, world):
-    web = TestClient(world.app, headers={"X-AgentShield": "1"})
+    web = TestClient(world.app, headers={"X-Bouncer": "1"})
     details = {"email": "OWNER@acme.example", "password": PASSWORD}
     assert web.post("/api/login", json=details | {"password": "wrong"}).status_code == 401
     assert web.post("/api/login", json=details).status_code == 200
@@ -321,7 +321,7 @@ def test_password_guessing_is_slowed(acme, world):
 
 
 def test_login_cookie_is_protected_by_default(tmp_path):
-    web = TestClient(cloud.create_app(str(tmp_path / "c.db")), headers={"X-AgentShield": "1"})
+    web = TestClient(cloud.create_app(str(tmp_path / "c.db")), headers={"X-Bouncer": "1"})
     cookie = web.post("/api/signup", json={
         "company": "x", "email": "a@b.example", "password": PASSWORD}).headers["set-cookie"].lower()
     assert "httponly" in cookie and "; secure" in cookie and "samesite=strict" in cookie

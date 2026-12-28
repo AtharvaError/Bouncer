@@ -1,5 +1,5 @@
 # Runs beside your tools. Passwords stay in environment variables, never in this file.
-cloud_url = "http://127.0.0.1:8600"   # your Aegis Agent dashboard; https:// when hosted
+cloud_url = "http://127.0.0.1:8600"   # your Bouncer dashboard; https:// when hosted
 url = "http://127.0.0.1:8500"         # the address your agents use for this gateway
 port = 8500
 database = "gateway.db"

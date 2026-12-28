@@ -1,6 +1,6 @@
-"""The demo for judges: trick the agent, then compare with and without Aegis Agent.
+"""The demo for judges: trick the agent, then compare with and without Bouncer.
 
-    python -m agentshield.showcase [--port 8700] [--no-browser]
+    python -m bouncer.showcase [--port 8700] [--no-browser]
 
 Both payment services, the gateway and both agents are real local processes. One
 decision by the agent is sent down both paths. The money is pretend.
@@ -60,7 +60,7 @@ class World:
 
     def start(self) -> None:
         self.stack, self.revoked, self.run_ids = Stack(), False, set()
-        self.folder = tempfile.TemporaryDirectory(prefix="agentshield-", ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory(prefix="bouncer-", ignore_cleanup_errors=True)
         data = Path(self.folder.name)
         ports = [free_port() for _ in range(5)]
         urls = [f"http://127.0.0.1:{port}" for port in ports]
@@ -264,11 +264,11 @@ def create_app(world: World) -> FastAPI:
         yield
         world.stop()
 
-    app = FastAPI(title="Aegis Agent demo", lifespan=lifespan,
+    app = FastAPI(title="Bouncer demo", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
-    def from_our_page(x_agentshield: Annotated[str, Header()] = ""):
-        if x_agentshield != "1":  # other websites cannot send this header
+    def from_our_page(x_bouncer: Annotated[str, Header()] = ""):
+        if x_bouncer != "1":  # other websites cannot send this header
             raise HTTPException(403, "Open the demo page to use this")
 
     ours = [Depends(from_our_page)]
@@ -321,7 +321,7 @@ def usable(port: int) -> int:
 
 
 def main() -> None:
-    options = argparse.ArgumentParser(description="Aegis Agent demo for judges")
+    options = argparse.ArgumentParser(description="Bouncer demo for judges")
     options.add_argument("--port", type=int, default=8700)
     options.add_argument("--no-browser", action="store_true")
     args = options.parse_args()

@@ -1,6 +1,6 @@
 """What a customer adds to their agent.
 
-    shield = AgentShield("support-agent", ".keys/support-agent.pem", "http://127.0.0.1:8500")
+    shield = Bouncer("support-agent", ".keys/support-agent.pem", "http://127.0.0.1:8500")
     shield.call("refund:create", order_id="A-1042", amount=2500)
 """
 import base64
@@ -18,7 +18,7 @@ from . import protocol as p
 
 
 class Denied(Exception):
-    """Aegis Agent stopped the action. It did not run."""
+    """Bouncer stopped the action. It did not run."""
 
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -33,12 +33,12 @@ class ToolFailed(Exception):
         self.result, self.output = result, output
 
 
-class AgentShield:
+class Bouncer:
     def __init__(self, agent_id: str, key_file: str, gateway_url: str,
                  http: httpx.Client | None = None, clock=time.time):
         key = serialization.load_pem_private_key(Path(key_file).read_bytes(), password=None)
         if not isinstance(key, Ed25519PrivateKey):
-            raise ValueError(f"{key_file} is not an Aegis Agent agent key")
+            raise ValueError(f"{key_file} is not a Bouncer agent key")
         self._key, self._clock = key, clock
         self.agent_id, self.gateway_url = agent_id, gateway_url
         self._http = http or httpx.Client(base_url=gateway_url, timeout=60)

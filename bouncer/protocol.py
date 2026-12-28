@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-PURPOSE = "agentshield/session/v1"
+PURPOSE = "bouncer/session/v1"
 PURCHASE = "purchase:create"
 MAX_LIFETIME = 60  # seconds a signed message may live
 CLOCK_SKEW = 5

@@ -21,7 +21,7 @@ from .ui import page
 
 LOGIN_TTL = 12 * 60 * 60
 MAX_FAILURES, FAILURE_WINDOW = 5, 15 * 60
-COOKIE = "agentshield_login"
+COOKIE = "bouncer_login"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS orgs (
     org_id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
@@ -106,7 +106,7 @@ def password_ok(password: str, stored: str) -> bool:
 
 def create_app(path: str, secure_cookies: bool = True, clock=time.time) -> FastAPI:
     store = Database(path, SCHEMA)
-    app = FastAPI(title="Aegis Agent cloud", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Bouncer cloud", docs_url=None, redoc_url=None, openapi_url=None)
     nobody = hash_password(secrets.token_hex(16))  # same work when the email is unknown
     # shortcut: failures are counted in memory, move to the database with a second server
     failures: dict[str, list[int]] = {}
@@ -116,7 +116,7 @@ def create_app(path: str, secure_cookies: bool = True, clock=time.time) -> FastA
 
     def from_our_page(request: Request) -> None:
         # Other sites cannot add this header, so they cannot act through a login cookie.
-        if request.method != "GET" and request.headers.get("x-agentshield") != "1":
+        if request.method != "GET" and request.headers.get("x-bouncer") != "1":
             raise HTTPException(403, "Request did not come from the dashboard")
 
     def signed_in(request: Request,

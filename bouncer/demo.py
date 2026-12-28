@@ -1,8 +1,8 @@
 """Repeatable demo: starts four local processes and runs the whole scenario.
 
-    python -m agentshield.demo            run once and exit (non-zero on a surprise)
-    python -m agentshield.demo --pause    wait for Enter before each step
-    python -m agentshield.demo --serve    keep the dashboard open afterwards
+    python -m bouncer.demo            run once and exit (non-zero on a surprise)
+    python -m bouncer.demo --pause    wait for Enter before each step
+    python -m bouncer.demo --serve    keep the dashboard open afterwards
 """
 import argparse
 import os
@@ -35,10 +35,10 @@ class Stack:
 
     def start(self, role: str, port: int, **settings) -> httpx.Client:
         environment = {k: v for k, v in os.environ.items()
-                       if not k.upper().startswith("AGENTSHIELD_")}
-        environment |= {f"AGENTSHIELD_{k}": str(v) for k, v in settings.items()}
-        environment["AGENTSHIELD_PORT"] = str(port)
-        return self.run(["-m", "agentshield.serve", role], port, environment)
+                       if not k.upper().startswith("BOUNCER_")}
+        environment |= {f"BOUNCER_{k}": str(v) for k, v in settings.items()}
+        environment["BOUNCER_PORT"] = str(port)
+        return self.run(["-m", "bouncer.serve", role], port, environment)
 
     def run(self, command: list[str], port: int, environment: dict) -> httpx.Client:
         child = subprocess.Popen([sys.executable, *command], cwd=ROOT, env=environment)
@@ -64,7 +64,7 @@ class Stack:
 
 
 def main() -> int:
-    options = argparse.ArgumentParser(description="Aegis Agent demo")
+    options = argparse.ArgumentParser(description="Bouncer demo")
     options.add_argument("--pause", action="store_true", help="wait for Enter before each step")
     options.add_argument("--serve", action="store_true", help="keep the dashboard running")
     options.add_argument("--port", type=int, default=8400, help="gateway port (0 = any free port)")
@@ -93,7 +93,7 @@ def main() -> int:
     service_token, admin_token = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     stack = Stack()
 
-    with tempfile.TemporaryDirectory(prefix="agentshield-", ignore_cleanup_errors=True) as data:
+    with tempfile.TemporaryDirectory(prefix="bouncer-", ignore_cleanup_errors=True) as data:
         try:
             stack.start("service", service_port, DB=Path(data, "service.db"),
                         SERVICE_TOKEN=service_token)

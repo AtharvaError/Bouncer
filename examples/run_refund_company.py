@@ -14,8 +14,8 @@ from pathlib import Path
 
 import httpx
 
-from agentshield.demo import Stack, free_port
-from agentshield.sdk import new_agent
+from bouncer.demo import Stack, free_port
+from bouncer.sdk import new_agent
 
 HERE = Path(__file__).parent / "refund_company"
 
@@ -28,7 +28,7 @@ def main() -> int:
     cloud_port = args.port or (8600 if args.serve else free_port())
     gateway_port, tool_port = free_port(), free_port()
     gateway_url = f"http://127.0.0.1:{gateway_port}"
-    clean = {k: v for k, v in os.environ.items() if not k.upper().startswith("AGENTSHIELD_")}
+    clean = {k: v for k, v in os.environ.items() if not k.upper().startswith("BOUNCER_")}
     payments_key, password = secrets.token_urlsafe(32), secrets.token_urlsafe(12)
     failures, stack = 0, Stack()
 
@@ -38,12 +38,12 @@ def main() -> int:
         failures += not good
         print(f"   {'ok  ' if good else 'FAIL'} {label}: {actual}" + ("" if good else f" (expected {wanted})"))
 
-    with tempfile.TemporaryDirectory(prefix="agentshield-", ignore_cleanup_errors=True) as data:
+    with tempfile.TemporaryDirectory(prefix="bouncer-", ignore_cleanup_errors=True) as data:
         try:
-            print("\n== Aegis Agent (you host this)")
-            cloud = stack.run(["-m", "agentshield.cli", "cloud", "--local", "--port", str(cloud_port),
+            print("\n== Bouncer (you host this)")
+            cloud = stack.run(["-m", "bouncer.cli", "cloud", "--local", "--port", str(cloud_port),
                                "--database", str(Path(data, "cloud.db"))], cloud_port, clean)
-            cloud.headers["X-AgentShield"] = "1"
+            cloud.headers["X-Bouncer"] = "1"
             cloud.post("/api/signup", json={"company": "Refund Co", "email": "owner@refund.example",
                                             "password": password}).raise_for_status()
             print("   Refund Co created an account")
@@ -58,10 +58,10 @@ def main() -> int:
             config_file = Path(data, "gateway.toml")
             config_file.write_text(config, "utf-8")
             gateway_key = cloud.post("/api/gateway-key").json()["key"]
-            stack.run(["-m", "agentshield.cli", "gateway", str(config_file)], gateway_port,
+            stack.run(["-m", "bouncer.cli", "gateway", str(config_file)], gateway_port,
                       clean | {"PAYMENTS_API_KEY": payments_key,
-                               "AGENTSHIELD_GATEWAY_KEY": gateway_key})
-            print("   Payments tool and Aegis Agent gateway are running")
+                               "BOUNCER_GATEWAY_KEY": gateway_key})
+            print("   Payments tool and Bouncer gateway are running")
             key_file, code = new_agent("support-agent", str(Path(data, "keys")))
             cloud.post("/api/agents", json={"code": code}).raise_for_status()
             cloud.put("/api/rules", json={"agent_id": "support-agent", "action": "refund:create",

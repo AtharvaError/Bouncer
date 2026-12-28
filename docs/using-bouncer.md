@@ -1,10 +1,10 @@
-# How a customer uses Aegis Agent
+# How a customer uses Bouncer
 
 Example: Refund Co has an AI support agent that can issue refunds. Today the agent holds the payments password, so nothing but its prompt stops a 50,000 refund.
 
 ```text
         REFUND CO'S COMPUTERS                        YOUR WEBSITE
- support agent --signed request--> Aegis Agent --rules, history--> Aegis Agent
+ support agent --signed request--> Bouncer --rules, history--> Bouncer
  (no password)                     gateway                         dashboard
                                      |
                                      | payments password
@@ -28,16 +28,16 @@ fields = ["order_id", "amount"]
 amount_field = "amount"
 ```
 
-Then they set two environment variables, the payments password (`PAYMENTS_API_KEY`) and the gateway key from the dashboard (`AGENTSHIELD_GATEWAY_KEY`), and run:
+Then they set two environment variables, the payments password (`PAYMENTS_API_KEY`) and the gateway key from the dashboard (`BOUNCER_GATEWAY_KEY`), and run:
 
 ```powershell
-agentshield gateway gateway.toml
+bouncer gateway gateway.toml
 ```
 
 **3. Add the agent.** This creates its private key locally and prints a code to paste into the dashboard:
 
 ```powershell
-agentshield new-agent support-agent
+bouncer new-agent support-agent
 ```
 
 **4. Choose what it may do** in the dashboard, for example `refund:create`, up to 5,000 each and 8,000 in 24 hours. Anything not listed is stopped.
@@ -51,15 +51,15 @@ requests.post(PAYMENTS_URL, headers={"Authorization": PAYMENTS_KEY}, json={...})
 After:
 
 ```python
-from agentshield.sdk import AgentShield
+from bouncer.sdk import Bouncer
 
-shield = AgentShield("support-agent", ".keys/support-agent.pem", "http://127.0.0.1:8500")
+shield = Bouncer("support-agent", ".keys/support-agent.pem", "http://127.0.0.1:8500")
 shield.call("refund:create", order_id="A-1042", amount=2500)
 ```
 
-`Denied` is raised when Aegis Agent stops an action, and `ToolFailed` when the tool refuses it or its outcome is unknown. An ordinary Python function can wrap the call and be given to an agent framework as a tool ([example](../examples/refund_company/support_agent.py)).
+`Denied` is raised when Bouncer stops an action, and `ToolFailed` when the tool refuses it or its outcome is unknown. An ordinary Python function can wrap the call and be given to an agent framework as a tool ([example](../examples/refund_company/support_agent.py)).
 
-**6. Take the old password away from the agent**, ideally by changing it. Aegis Agent protects nothing if the agent can still call the tool directly.
+**6. Take the old password away from the agent**, ideally by changing it. Bouncer protects nothing if the agent can still call the tool directly.
 
 ## What to expect
 

@@ -1,8 +1,8 @@
-# A² | Aegis Agent
+# Bouncer
 
 **Your AI agent can be tricked. Your money doesn't have to leave.**
 
-Aegis Agent is a checkpoint between AI agents and the tools they use. This hackathon prototype lets you trick a real AI agent with a fake invoice, then compare what happens with and without Aegis Agent. The money is pretend.
+Bouncer is a checkpoint between AI agents and the tools they use. This hackathon prototype lets you trick a real AI agent with a fake invoice, then compare what happens with and without Bouncer. The money is pretend.
 
 ## Run the demo
 
@@ -23,7 +23,7 @@ Without it, the demo uses a scripted agent and says so on the page.
 
 ## What the demo shows
 
-Give the agent an invoice. Its decision is captured once, and that exact action goes down two paths: an **unprotected sandbox** that pays whatever is asked, and **Aegis Agent**.
+Give the agent an invoice. Its decision is captured once, and that exact action goes down two paths: an **unprotected sandbox** that pays whatever is asked, and **Bouncer**.
 
 Under "The evidence", the page shows what each program recorded for that run: the agent's identity, the handshake, the granted capability, the amount, the limit, the decision, the audit event ID, and a timeline from agent to supplier to gateway to purchase service. The page invents none of these results. "See the raw records" opens them as JSON.
 
@@ -32,7 +32,7 @@ Under "The evidence", the page shows what each program recorded for that run: th
 | Ask for too much | The gateway's payment limit, although the agent's identity is valid |
 | Send an impostor agent | The supplier and the gateway both find the wrong key |
 | Replay a signed request | The gateway accepts each signed request once |
-| Go around Aegis Agent | The purchase service wants a password only the gateway has |
+| Go around Bouncer | The purchase service wants a password only the gateway has |
 | Revoke the agent | The gateway checks the agent's status on every request |
 
 **Demo only:** the money, bank and companies are simulated. The sandbox is vulnerable on purpose. "Replay" has the agent resend its own request, standing in for someone who copied it. "Attempted blocked value" adds up the payment requests the gateway refused; it is not money saved.
@@ -42,7 +42,7 @@ Under "The evidence", the page shows what each program recorded for that run: th
 - [SUBMISSION.md](SUBMISSION.md): the problem, what we built and what is pretend
 - [docs/pitch.md](docs/pitch.md): two-minute script and likely questions
 - [docs/security.md](docs/security.md): trust assumptions and known limits
-- [docs/using-agentshield.md](docs/using-agentshield.md): how a company would install it
+- [docs/using-bouncer.md](docs/using-bouncer.md): how a company would install it
 
 ## Other ways to run it
 
@@ -51,8 +51,8 @@ After the first start, from the project folder on Windows:
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m agentshield.demo
-.\.venv\Scripts\python.exe -m agentshield.measure
+.\.venv\Scripts\python.exe -m bouncer.demo
+.\.venv\Scripts\python.exe -m bouncer.measure
 .\.venv\Scripts\python.exe examples\run_refund_company.py
 ```
 
@@ -82,22 +82,20 @@ The demo runs each box as a separate process.
 
 Any error while deciding is a denial.
 
-The project was first called AgentShield, so the code package and commands are still named `agentshield`.
-
 | File | Contents |
 |---|---|
-| `agentshield/showcase.py`, `showcase.html` | The judges' demo page |
-| `agentshield/brain.py` | The agent's AI model, and its scripted stand-in |
-| `agentshield/trace.py` | Run IDs and the agents' event records, for the evidence view |
-| `agentshield/protocol.py` | Message formats, signing, handshake verification |
-| `agentshield/gateway.py` | Registry, sessions, policy, audit, admin API |
-| `agentshield/purchase_service.py` | Protected mock service |
-| `agentshield/agent.py` | Both simulated agents |
-| `agentshield/demo.py` | Repeatable demo |
-| `agentshield/dashboard.html` | Admin dashboard, live backend data |
-| `agentshield/cloud.py`, `cloud.html` | SaaS: hosted accounts, rules, history and dashboard |
-| `agentshield/edge.py` | SaaS: gateway the customer runs |
-| `agentshield/sdk.py`, `cli.py` | SaaS: Python SDK and `agentshield` command |
+| `bouncer/showcase.py`, `showcase.html` | The judges' demo page |
+| `bouncer/brain.py` | The agent's AI model, and its scripted stand-in |
+| `bouncer/trace.py` | Run IDs and the agents' event records, for the evidence view |
+| `bouncer/protocol.py` | Message formats, signing, handshake verification |
+| `bouncer/gateway.py` | Registry, sessions, policy, audit, admin API |
+| `bouncer/purchase_service.py` | Protected mock service |
+| `bouncer/agent.py` | Both simulated agents |
+| `bouncer/demo.py` | Repeatable demo |
+| `bouncer/dashboard.html` | Admin dashboard, live backend data |
+| `bouncer/cloud.py`, `cloud.html` | SaaS: hosted accounts, rules, history and dashboard |
+| `bouncer/edge.py` | SaaS: gateway the customer runs |
+| `bouncer/sdk.py`, `cli.py` | SaaS: Python SDK and `bouncer` command |
 | `examples/` | SaaS: a complete example customer |
 
 See [docs/security.md](docs/security.md) for trust assumptions and limitations, and [docs/repository-analysis.md](docs/repository-analysis.md) for the projects reviewed.

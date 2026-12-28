@@ -1,4 +1,4 @@
-"""The `agentshield` command."""
+"""The `bouncer` command."""
 import argparse
 import sys
 
@@ -6,14 +6,14 @@ import uvicorn
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="agentshield")
+    parser = argparse.ArgumentParser(prog="bouncer")
     commands = parser.add_subparsers(dest="command", required=True)
     new = commands.add_parser("new-agent", help="create an agent key and its dashboard code")
     new.add_argument("name")
     new.add_argument("--folder", default=".keys")
     gateway = commands.add_parser("gateway", help="run the gateway beside your tools")
     gateway.add_argument("config", nargs="?", default="gateway.toml")
-    cloud = commands.add_parser("cloud", help="run the hosted dashboard (Aegis Agent staff)")
+    cloud = commands.add_parser("cloud", help="run the hosted dashboard (Bouncer staff)")
     cloud.add_argument("--port", type=int, default=8600)
     cloud.add_argument("--database", default="cloud.db")
     cloud.add_argument("--local", action="store_true",
