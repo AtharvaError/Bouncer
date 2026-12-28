@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AgentShield</title>
+<title>A² | Aegis Agent</title>
 <style>
 /*ui.css*/
 .who{display:flex;gap:16px;align-items:center}.link{border:0;background:none;padding:0 4px;text-decoration:underline;text-underline-offset:3px}
@@ -12,7 +12,7 @@ code{font:13px/20px Consolas,monospace;background:var(--bg);border-radius:4px;pa
 .rule{padding:4px 0}.agent .rule span{overflow-wrap:anywhere}
 #secret{border:1px solid var(--gate);border-radius:8px;padding:12px;margin-top:12px;display:grid;gap:8px}
 </style></head><body>
-<header class="bar"><h1>AgentShield</h1><p class="who" id="who" hidden><span class="muted small" id="account"></span><button class="link" id="logout">Sign out</button></p></header>
+<header class="bar"><h1>A² | Aegis Agent</h1><p class="who" id="who" hidden><span class="muted small" id="account"></span><button class="link" id="logout">Sign out</button></p></header>
 <section id="login" class="panel"><h2 id="login-title">Sign in</h2><form><label id="company-field" hidden>Company<input id="company" autocomplete="organization" maxlength="80"></label><label>Email<input type="email" id="email" autocomplete="username" required></label><label>Password<input type="password" id="password" autocomplete="current-password" required></label><button class="main" id="enter">Sign in</button></form><p id="status" class="stop" role="alert"></p><button class="link" id="switch">Create a company account</button></section>
 <main hidden>
 <p id="problem" class="stop" role="alert" hidden></p>
@@ -29,9 +29,9 @@ code{font:13px/20px Consolas,monospace;background:var(--bg);border-radius:4px;pa
 <script>
 /*ui.js*/
 const main=document.querySelector('main'),seen=new Set();let rows=[],timer,creating=false;
-const REASONS={no_permission:'This action is not permitted',amount_exceeds_limit:'Over the limit for one action',daily_limit_exceeded:'Over the 24-hour limit',agent_revoked:'Agent is revoked',invalid_signature:'Signature does not match',replayed:'Request already used',unknown_agent:'Agent is not registered',rules_out_of_date:'Gateway lost contact with AgentShield',action_not_configured:'Action missing from gateway.toml',amount_not_configured:'Limit set, but gateway.toml names no amount field',unexpected_field:'Request contained an unlisted field'};
+const REASONS={no_permission:'This action is not permitted',amount_exceeds_limit:'Over the limit for one action',daily_limit_exceeded:'Over the 24-hour limit',agent_revoked:'Agent is revoked',invalid_signature:'Signature does not match',replayed:'Request already used',unknown_agent:'Agent is not registered',rules_out_of_date:'Gateway lost contact with Aegis Agent',action_not_configured:'Action missing from gateway.toml',amount_not_configured:'Limit set, but gateway.toml names no amount field',unexpected_field:'Request contained an unlisted field'};
 const RESULTS={done:['ok','Allowed','Tool completed it'],refused:['','Allowed, then refused by the tool','Not counted toward limits'],unknown:['','Allowed, outcome unknown','Counted toward limits'],pending:['','Allowed','Waiting for the tool']};
-async function api(path,method='GET',body){let r;try{r=await fetch('/api/'+path,{method,headers:{'X-AgentShield':'1','Content-Type':'application/json'},body:body&&JSON.stringify(body)})}catch{throw new Error('AgentShield is not responding.')}
+async function api(path,method='GET',body){let r;try{r=await fetch('/api/'+path,{method,headers:{'X-AgentShield':'1','Content-Type':'application/json'},body:body&&JSON.stringify(body)})}catch{throw new Error('Aegis Agent is not responding.')}
 const data=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(typeof data.detail==='string'?data.detail+'.':r.status===422?'Check the values and try again.':'Something went wrong ('+r.status+').');e.status=r.status;throw e}return data}
 function decision(x){const[route,title,why]=x.decision==='DENY'?['stop half','Stopped at the gateway',REASONS[x.reason]??words(x.reason)]:RESULTS[x.result],fresh=seen.size&&!seen.has(x.decision_id),d=new Date(x.at*1000),today=d.toDateString()===new Date().toDateString();
 return el('li','row'+(fresh?' new':''),el('span','',el('b','',x.agent_id??'Unknown caller'),el('span','muted small',(x.action??'Unreadable request')+(x.agent_id&&!x.verified?', identity not proven':''))),el('span','amount',units(x.amount)),el('span','route',el('i',route)),el('span','outcome',el('b',route.includes('stop')?'stop':route,title),el('span','muted small',why)),el('span','when muted small',today?d.toLocaleTimeString():d.toLocaleDateString()))}

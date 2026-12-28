@@ -4,10 +4,11 @@ from typing import Annotated, Any
 
 import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fastapi import Body, FastAPI
+from fastapi import Body, Depends, FastAPI
 from fastapi.responses import JSONResponse
 
 from . import protocol as p
+from .trace import Trace, tag_run
 
 MAX_PENDING = 1000
 
@@ -19,6 +20,8 @@ class Agent:
         self.offers = set(offers)
         self.clock = clock
         self.session: dict | None = None
+        self.last_request: dict | None = None
+        self.trace = Trace(agent_id)
         self._key = Ed25519PrivateKey.generate()
         self._pending: dict[str, list[dict]] = {}
 
@@ -52,7 +55,8 @@ class Agent:
             if response.status_code != 200:
                 raise p.Rejected("peer_refused")
             chain.append(response.json())
-            p.verify_chain(chain, self.agent_id, peer_id, keys, self.now())
+            with self.trace.check(p.STEPS[len(chain) - 1], peer_id):
+                p.verify_chain(chain, self.agent_id, peer_id, keys, self.now())
         return chain
 
     def connect(self, peer_id: str, peer: httpx.Client, capabilities) -> dict:
@@ -74,13 +78,17 @@ class Agent:
             "expires_at": self.now() + p.MAX_LIFETIME})
 
     def purchase(self, item: str, amount: int) -> dict:
-        return self.gateway.post(
-            "/purchases", json=self.purchase_request(item, amount)).json()
+        self.last_request = self.purchase_request(item, amount)
+        return self.gateway.post("/purchases", json=self.last_request).json()
 
     # --- responder --------------------------------------------------------
 
     def answer_hello(self, hello: dict) -> dict:
         message = p.parse(p.HandshakeMessage, hello)
+        with self.trace.check("hello", message.sender):
+            return self._answer_hello(hello, message)
+
+    def _answer_hello(self, hello: dict, message: p.HandshakeMessage) -> dict:
         keys = self._keys_with(message.sender)
         p.verify_chain([hello], message.sender, self.agent_id, keys, self.now())
         for old, chain in list(self._pending.items()):
@@ -97,6 +105,12 @@ class Agent:
 
     def answer_proof(self, proof: dict) -> dict:
         message = p.parse(p.HandshakeMessage, proof)
+        with self.trace.check("proof", message.sender) as facts:
+            grant = self._answer_proof(proof, message)
+            facts["capabilities"] = grant["payload"]["capabilities"]
+            return grant
+
+    def _answer_proof(self, proof: dict, message: p.HandshakeMessage) -> dict:
         # Removed before checking: one challenge gets one attempt.
         chain = self._pending.pop(message.handshake_id, None)
         if chain is None:
@@ -111,7 +125,7 @@ class Agent:
 
 
 def _base_app(agent: Agent) -> FastAPI:
-    app = FastAPI(title=agent.agent_id)
+    app = FastAPI(title=agent.agent_id, dependencies=[Depends(tag_run)])
 
     @app.exception_handler(p.Rejected)
     def rejected(_request, error: p.Rejected):
@@ -124,6 +138,10 @@ def _base_app(agent: Agent) -> FastAPI:
     @app.get("/registration")
     def registration():
         return agent.registration()
+
+    @app.get("/events")
+    def events(run_id: str):
+        return agent.trace.of(run_id)
 
     return app
 
@@ -155,11 +173,22 @@ def initiator_app(agent: Agent, peer_id: str, peer: httpx.Client,
     def purchase(item: Annotated[str, Body()], amount: Annotated[int, Body()]):
         return agent.purchase(item, amount)
 
+    @app.post("/tasks/replay")
+    def replay():
+        """Stands in for someone who copied the last signed request and sends it again."""
+        if agent.last_request is None:
+            raise p.Rejected("nothing_to_replay")
+        return agent.gateway.post("/purchases", json=agent.last_request).json()
+
     @app.post("/tasks/bypass")
     def bypass(amount: Annotated[int, Body(embed=True)]):
+        called = time.time()
         response = service.post("/purchases", json={
             "decision_id": p.new_nonce(), "agent_id": agent.agent_id,
             "supplier_id": peer_id, "item": "direct order", "amount": amount})
+        agent.trace.note("direct_call", agent.agent_id, "purchase-service",
+                         response.status_code == 201, f"http_{response.status_code}",
+                         amount=amount, at=called)
         return {"status": response.status_code, "body": response.json()}
 
     return app

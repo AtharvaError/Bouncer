@@ -1,4 +1,4 @@
-"""The customer's agent. Before AgentShield it held the payments API key itself.
+"""The customer's agent. Before Aegis Agent it held the payments API key itself.
 
 `refund` is an ordinary function, so it can be given to any agent framework as a tool.
 """

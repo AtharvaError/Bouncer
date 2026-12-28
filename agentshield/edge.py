@@ -1,7 +1,7 @@
 """Gateway a customer runs beside their own tools.
 
 It holds the tool credentials, decides locally with rules fetched from
-AgentShield cloud, and reports each decision without the request's contents.
+Aegis Agent cloud, and reports each decision without the request's contents.
 """
 import os
 import sqlite3
@@ -203,11 +203,11 @@ def create_app(gateway: Gateway) -> FastAPI:
             try:
                 gateway.sync()
                 if lost:
-                    print("Connected to AgentShield cloud again", file=sys.stderr)
+                    print("Connected to Aegis Agent cloud again", file=sys.stderr)
                 lost = False
             except Exception as error:
                 if not lost:
-                    print(f"Cannot sync with AgentShield cloud ({type(error).__name__}). "
+                    print(f"Cannot sync with Aegis Agent cloud ({type(error).__name__}). "
                           f"Actions stop {MAX_RULES_AGE} s after the last sync.", file=sys.stderr)
                 lost = True
 
@@ -222,7 +222,7 @@ def create_app(gateway: Gateway) -> FastAPI:
         yield
         stop.set()
 
-    app = FastAPI(title="AgentShield gateway", lifespan=lifespan,
+    app = FastAPI(title="Aegis Agent gateway", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/health")

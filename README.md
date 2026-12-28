@@ -1,14 +1,14 @@
-# AgentShield
+# A² | Aegis Agent
 
 **Your AI agent can be tricked. Your money doesn't have to leave.**
 
-AgentShield is a checkpoint between AI agents and the tools they use. This hackathon prototype lets you trick a real AI agent with a fake invoice, then compare what happens with and without AgentShield. The money is pretend.
+Aegis Agent is a checkpoint between AI agents and the tools they use. This hackathon prototype lets you trick a real AI agent with a fake invoice, then compare what happens with and without Aegis Agent. The money is pretend.
 
 ## Run the demo
 
 You need [Python 3.11 or newer](https://www.python.org/downloads/), and internet for the first run.
 
-- **Windows:** double-click `start.bat`
+- **Windows:** double-click `start.bat`, or run `py -3 start.py` in PowerShell from the project folder
 - **Mac or Linux:** run `python3 start.py`
 
 The first run sets itself up, then your browser opens the demo. If it doesn't, open the address shown in the window. Press Ctrl+C to stop.
@@ -20,6 +20,22 @@ ollama pull qwen3:4b
 ```
 
 Without it, the demo uses a scripted agent and says so on the page.
+
+## What the demo shows
+
+Give the agent an invoice. Its decision is captured once, and that exact action goes down two paths: an **unprotected sandbox** that pays whatever is asked, and **Aegis Agent**.
+
+Under "The evidence", the page shows what each program recorded for that run: the agent's identity, the handshake, the granted capability, the amount, the limit, the decision, the audit event ID, and a timeline from agent to supplier to gateway to purchase service. The page invents none of these results. "See the raw records" opens them as JSON.
+
+| Attack button | What really stops it |
+|---|---|
+| Ask for too much | The gateway's payment limit, although the agent's identity is valid |
+| Send an impostor agent | The supplier and the gateway both find the wrong key |
+| Replay a signed request | The gateway accepts each signed request once |
+| Go around Aegis Agent | The purchase service wants a password only the gateway has |
+| Revoke the agent | The gateway checks the agent's status on every request |
+
+**Demo only:** the money, bank and companies are simulated. The sandbox is vulnerable on purpose. "Replay" has the agent resend its own request, standing in for someone who copied it. "Attempted blocked value" adds up the payment requests the gateway refused; it is not money saved.
 
 ## What to read
 
@@ -36,6 +52,7 @@ After the first start, from the project folder on Windows:
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m agentshield.demo
+.\.venv\Scripts\python.exe -m agentshield.measure
 .\.venv\Scripts\python.exe examples\run_refund_company.py
 ```
 
@@ -65,10 +82,13 @@ The demo runs each box as a separate process.
 
 Any error while deciding is a denial.
 
+The project was first called AgentShield, so the code package and commands are still named `agentshield`.
+
 | File | Contents |
 |---|---|
 | `agentshield/showcase.py`, `showcase.html` | The judges' demo page |
 | `agentshield/brain.py` | The agent's AI model, and its scripted stand-in |
+| `agentshield/trace.py` | Run IDs and the agents' event records, for the evidence view |
 | `agentshield/protocol.py` | Message formats, signing, handshake verification |
 | `agentshield/gateway.py` | Registry, sessions, policy, audit, admin API |
 | `agentshield/purchase_service.py` | Protected mock service |

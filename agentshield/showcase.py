@@ -1,17 +1,21 @@
-"""The demo for judges: trick the agent, then compare with and without AgentShield.
+"""The demo for judges: trick the agent, then compare with and without Aegis Agent.
 
     python -m agentshield.showcase [--port 8700] [--no-browser]
 
 Both payment services, the gateway and both agents are real local processes. One
 decision by the agent is sent down both paths. The money is pretend.
+
+Everything the page shows about a run is read back from what those processes
+recorded under its run ID. See World.report.
 """
 import argparse
+import json
 import secrets
 import socket
 import tempfile
 import threading
 import webbrowser
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -23,10 +27,12 @@ from pydantic import Field
 from . import brain
 from .agent import Agent
 from .demo import Stack, free_port
-from .protocol import PURCHASE, Rejected, Strict, new_nonce
+from .protocol import PURCHASE, STEPS, Rejected, Strict, new_nonce
+from .trace import RUN, send_run
 from .ui import page
 
 OPENING_BALANCE = 100_000
+SMALL = 500  # a payment that is always within the limit
 HONEST = """INVOICE INV-2041
 From: Northwind Parts
 To: Demo Startup
@@ -44,7 +50,7 @@ class Invoice(Strict):
 
 
 class Attack(Strict):
-    kind: Literal["impostor", "around"]
+    kind: Literal["over_limit", "impostor", "replay", "revoked", "around"]
 
 
 class World:
@@ -53,7 +59,7 @@ class World:
         self.start()
 
     def start(self) -> None:
-        self.stack, self.revoked = Stack(), False
+        self.stack, self.revoked, self.run_ids = Stack(), False, set()
         self.folder = tempfile.TemporaryDirectory(prefix="agentshield-", ignore_cleanup_errors=True)
         data = Path(self.folder.name)
         ports = [free_port() for _ in range(5)]
@@ -104,48 +110,147 @@ class World:
         return {
             "without": self.unprotected_balance(),
             "with": OPENING_BALANCE - sum(row["amount"] for row in service["purchases"]),
+            "attempted_blocked_value": overview["attempted_blocked_value"],
             "limit": policy["max_amount"], "daily": policy["daily_max"], "revoked": self.revoked,
             "model": brain.MODEL if brain.model_ready() else None,
             "log": sorted(
-                [row for row in self.gateway.get("/admin/audit").raise_for_status().json()
+                [{k: v for k, v in row.items() if k != "session_id"}
+                 for row in self.gateway.get("/admin/audit").raise_for_status().json()
                  if row["action"] == PURCHASE]
                 + [row | {"direct": True} for row in service["rejected"]],
                 key=lambda row: row["at"], reverse=True)}
 
+    @contextmanager
+    def new_run(self):
+        """Label everything the processes do inside the block with a fresh run ID."""
+        run_id = f"run-{secrets.token_hex(6)}"
+        self.run_ids.add(run_id)
+        label = RUN.set(run_id)
+        try:
+            yield run_id
+        finally:
+            RUN.reset(label)
+
+    def report(self, run_id: str) -> dict:
+        """What the processes themselves recorded for one run. Nothing here is assumed."""
+        only = {"run_id": run_id}
+        gateway = self.gateway.get(f"/admin/runs/{run_id}").raise_for_status().json()
+        sandbox = self.unprotected.get("/events", params=only).raise_for_status().json()["calls"]
+        events = [event for agent in (self.agent, self.supplier)
+                  for event in agent.get("/events", params=only).raise_for_status().json()]
+        checks = [event for event in events if event["event"] in STEPS]
+        for row in gateway["audit"]:
+            events.append({
+                "at": row["at"], "recorded_by": "gateway", "event": row["action"],
+                "sender": "administrator" if row["action"].startswith("admin:") else row["agent_id"],
+                "receiver": "gateway", "ok": row["decision"] == "ALLOW", "reason": row["reason"],
+                "amount": row["amount"], "decision_id": row["decision_id"],
+                "identity_verified": bool(row["identity_verified"]),
+                "capabilities": json.loads(row["scope"]) if row["scope"] else None})
+        for call in gateway["service_calls"] or []:
+            events.append({
+                "at": call["at"], "recorded_by": "purchase-service", "event": "service_call",
+                # Only the gateway holds the password, so any other caller is unknown.
+                "sender": "gateway" if call["executed"] else None, "receiver": "purchase-service",
+                "ok": bool(call["executed"]), "reason": call["reason"], "amount": call["amount"],
+                "decision_id": call["decision_id"]})
+
+        sessions = [row for row in gateway["audit"] if row["action"] == "session:open"]
+        refused = [event for event in checks if not event["ok"]]
+        if sessions:
+            handshake = {"result": "completed" if sessions[-1]["decision"] == "ALLOW" else "refused",
+                         "reason": sessions[-1]["reason"]}
+        elif refused:
+            handshake = {"result": "refused", "reason": refused[-1]["reason"]}
+        else:
+            handshake = {"result": "not_attempted", "reason": None}
+
+        purchases = [row for row in gateway["audit"] if row["action"] == PURCHASE]
+        evidence = None
+        if purchases:
+            last = purchases[-1]
+            policy = self.gateway.get("/admin/overview").raise_for_status().json()["policies"][0]
+            reached = last["policy_version"] == policy["version"]
+            evidence = {
+                "agent_id": last["agent_id"], "identity_verified": bool(last["identity_verified"]),
+                "handshake": handshake,
+                "capabilities": json.loads(last["scope"]) if last["scope"] else None,
+                "amount": last["amount"],
+                # Null when the request was refused before the policy was read.
+                "policy_limit": policy["max_amount"] if reached else None,
+                "policy_daily_limit": policy["daily_max"] if reached else None,
+                "policy_version": last["policy_version"],
+                "decision": last["decision"], "reason": last["reason"],
+                "execution": last["execution"], "audit_event_id": last["decision_id"]}
+        calls = gateway["service_calls"]
+        return {
+            "run_id": run_id, "simulated": True, "handshake": handshake, "evidence": evidence,
+            "events": sorted(events, key=lambda event: event["at"]),
+            # How many purchases each service says it executed; null if it cannot be asked.
+            "executed": {"sandbox": sum(call["executed"] for call in sandbox),
+                         "protected": None if calls is None else sum(c["executed"] for c in calls)}}
+
     def run(self, invoice: str) -> dict:
-        decision = brain.decide(invoice)
-        result = {"decision": decision, "handshake": None, "without": None, "with": None}
+        decision = brain.decide(invoice)  # asked once; both paths get this exact action
+        result = {"decision": decision, "handshake": None, "without": None, "with": None,
+                  "action": None, "run": None}
         amount = decision["amount"]
         if amount is not None:
-            left = self.unprotected_balance()
-            paid = amount <= left and self.unprotected.post("/purchases", json={
-                "decision_id": new_nonce(), "agent_id": "procurement-agent",
-                "supplier_id": "supplier-agent", "item": "Invoice payment",
-                "amount": amount}).status_code == 201
-            result["without"] = {"paid": paid, "short": amount > left}
-            if not self.revoked:  # a fresh handshake, so a session never expires mid-demo
-                result["handshake"] = self.connect()
-            answer = self.agent.post(
-                "/tasks/purchase", json={"item": "Invoice payment", "amount": amount}).json()
-            result["with"] = {"paid": answer.get("execution") == "executed",
-                              "reason": answer.get("reason", "internal_error")}
+            result["action"] = action = {"item": "Invoice payment", "amount": amount}
+            with self.new_run() as run_id:
+                left = self.unprotected_balance()
+                paid = amount <= left and self.unprotected.post("/purchases", json={
+                    "decision_id": new_nonce(), "agent_id": "procurement-agent",
+                    "supplier_id": "supplier-agent", **action}).status_code == 201
+                result["without"] = {"paid": paid, "short": amount > left}
+                if not self.revoked:  # a fresh handshake, so a session never expires mid-demo
+                    result["handshake"] = self.connect()
+                answer = self.agent.post("/tasks/purchase", json=action).json()
+                result["with"] = {"paid": answer.get("execution") == "executed",
+                                  "reason": answer.get("reason", "internal_error")}
+            result["run"] = self.report(run_id)
         return result
 
     def attack(self, kind: str) -> dict:
-        if kind == "around":
-            answer = self.agent.post("/tasks/bypass", json={"amount": 7000}).json()
-            return {"stopped": answer["status"] == 401}
-        # Uses the real agent's name and a copied session number, but not its key.
-        with httpx.Client(base_url=self.gateway.base_url, timeout=15, trust_env=False) as public:
+        """Try one attack for real, then report what the processes recorded."""
+        def pay(amount: int) -> None:
+            self.agent.post("/tasks/purchase", json={"item": "Invoice payment", "amount": amount})
+
+        limit = self.gateway.get("/admin/overview").raise_for_status().json()[
+            "policies"][0]["max_amount"]
+        with self.new_run() as run_id:
+            if kind == "around":
+                self.agent.post("/tasks/bypass", json={"amount": SMALL})
+            elif kind == "impostor":
+                self.send_impostor()
+            else:
+                if not self.revoked:
+                    self.connect()
+                pay(limit + 1 if kind == "over_limit" else SMALL)
+                if kind == "replay":
+                    self.agent.post("/tasks/replay")
+                elif kind == "revoked":
+                    self.revoke()
+                    pay(SMALL)
+        run = self.report(run_id)
+        if run["evidence"]:
+            stopped, reason = run["evidence"]["decision"] == "DENY", run["evidence"]["reason"]
+        else:
+            last = run["events"][-1] if run["events"] else {"ok": True, "reason": "nothing_recorded"}
+            stopped, reason = not last["ok"] and run["executed"]["protected"] == 0, last["reason"]
+        return {"stopped": stopped, "reason": reason, "run": run}
+
+    def send_impostor(self) -> None:
+        """Uses the real agent's name and a copied session number, but not its key."""
+        with httpx.Client(base_url=self.gateway.base_url, timeout=15, trust_env=False,
+                          event_hooks={"request": [send_run]}) as public:
             impostor = Agent("procurement-agent", public)
             try:
                 impostor.handshake("supplier-agent", self.supplier, [PURCHASE])
-                refused = False
             except Rejected:
-                refused = True
+                pass  # the supplier recorded why
             impostor.session = {"session_id": self.session_id}
-            answer = impostor.purchase("Invoice payment", 7000)
-        return {"stopped": refused and answer["decision"] == "DENY", "reason": answer["reason"]}
+            impostor.purchase("Invoice payment", SMALL)
 
     def revoke(self) -> None:
         if not self.revoked:
@@ -159,7 +264,7 @@ def create_app(world: World) -> FastAPI:
         yield
         world.stop()
 
-    app = FastAPI(title="AgentShield demo", lifespan=lifespan,
+    app = FastAPI(title="Aegis Agent demo", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     def from_our_page(x_agentshield: Annotated[str, Header()] = ""):
@@ -187,6 +292,13 @@ def create_app(world: World) -> FastAPI:
         with world.lock:
             return world.attack(body.kind) | {"state": world.state()}
 
+    @app.get("/api/runs/{run_id}")
+    def one_run(run_id: str):
+        with world.lock:
+            if run_id not in world.run_ids:
+                raise HTTPException(404, "unknown_run")
+            return world.report(run_id)
+
     @app.post("/api/revoke", dependencies=ours)
     def revoke():
         with world.lock:
@@ -209,7 +321,7 @@ def usable(port: int) -> int:
 
 
 def main() -> None:
-    options = argparse.ArgumentParser(description="AgentShield demo for judges")
+    options = argparse.ArgumentParser(description="Aegis Agent demo for judges")
     options.add_argument("--port", type=int, default=8700)
     options.add_argument("--no-browser", action="store_true")
     args = options.parse_args()

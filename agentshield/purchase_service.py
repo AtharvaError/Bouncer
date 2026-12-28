@@ -9,6 +9,7 @@ from pydantic import Field
 
 from .gateway import require_secret
 from .protocol import AgentId, Nonce, Strict
+from .trace import RUN, tag_run
 
 
 class Order(Strict):
@@ -21,7 +22,7 @@ class Order(Strict):
 
 def create_app(path: str, service_token: str) -> FastAPI:
     require_secret(service_token)
-    app = FastAPI(title="Mock purchase service")
+    app = FastAPI(title="Mock purchase service", dependencies=[Depends(tag_run)])
 
     def run(sql: str, args=()) -> list[dict]:
         db = sqlite3.connect(str(path), timeout=5)
@@ -35,12 +36,20 @@ def create_app(path: str, service_token: str) -> FastAPI:
     run("CREATE TABLE IF NOT EXISTS purchases (decision_id TEXT PRIMARY KEY, "
         "at INTEGER, agent_id TEXT, supplier_id TEXT, item TEXT, amount INTEGER)")
     run("CREATE TABLE IF NOT EXISTS rejected (at INTEGER, method TEXT, reason TEXT)")
+    run("CREATE TABLE IF NOT EXISTS calls (at REAL, run_id TEXT, executed INTEGER, "
+        "reason TEXT, amount INTEGER, decision_id TEXT)")
+
+    def note(executed: bool, reason: str, amount=None, decision_id=None) -> None:
+        if RUN.get():
+            run("INSERT INTO calls VALUES (?,?,?,?,?,?)",
+                (time.time(), RUN.get(), int(executed), reason, amount, decision_id))
 
     def from_gateway(request: Request, authorization: Annotated[str, Header()] = ""):
         expected = f"Bearer {service_token}"
         if not hmac.compare_digest(authorization.encode(), expected.encode()):
             run("INSERT INTO rejected VALUES (?,?,?)",
                 (int(time.time()), request.method, "missing_or_invalid_service_credential"))
+            note(False, "missing_or_invalid_service_credential")
             raise HTTPException(401, "gateway_credential_required")
 
     @app.get("/health")
@@ -53,11 +62,13 @@ def create_app(path: str, service_token: str) -> FastAPI:
         run("INSERT OR IGNORE INTO purchases VALUES (?,?,?,?,?,?)",
             (order.decision_id, int(time.time()), order.agent_id, order.supplier_id,
              order.item, order.amount))
+        note(True, "executed", order.amount, order.decision_id)
         return {"purchase_id": order.decision_id, "amount": order.amount}
 
     @app.get("/events", dependencies=[Depends(from_gateway)])
-    def events():
+    def events(run_id: str = ""):
         return {"purchases": run("SELECT * FROM purchases ORDER BY rowid DESC LIMIT 100"),
-                "rejected": run("SELECT * FROM rejected ORDER BY rowid DESC LIMIT 100")}
+                "rejected": run("SELECT * FROM rejected ORDER BY rowid DESC LIMIT 100"),
+                "calls": run("SELECT * FROM calls WHERE run_id=? ORDER BY rowid", (run_id,))}
 
     return app

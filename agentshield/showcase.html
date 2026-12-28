@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AgentShield demo</title>
+<title>A² | Aegis Agent demo</title>
 <style>
 /*ui.css*/
 .lead{font:500 40px/48px var(--sign);text-wrap:balance}.intro{max-width:1440px;margin:auto;padding:8px 24px 24px;display:grid;gap:8px}.intro p{max-width:62ch;color:var(--soft)}
@@ -15,56 +15,83 @@ textarea{font:15px/22px Consolas,"Cascadia Mono",monospace;color:inherit;width:1
 .lost{color:var(--stop)}.lane .route{height:40px;margin:12px 8px 0}.lane .route::after{border-left-style:solid}.lane.open .route::before{display:none}
 .ends{grid-column:1/-1;display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}.verdict{grid-column:1/-1!important;min-height:20px;font-weight:600}
 .foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:20px}
+.facts{display:grid;gap:24px 48px;margin-top:16px}.facts dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 20px;margin:0;align-content:start}.facts dt,.facts dd{padding:8px 0;border-top:1px solid var(--line);margin:0}.facts dt{color:var(--muted)}.facts dd{font-weight:600;overflow-wrap:anywhere}#raw{color:inherit}code{font:13px/20px Consolas,"Cascadia Mono",monospace}
+.seq>li{display:grid;grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line)}.names{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;font-size:13px;line-height:16px;color:var(--muted);padding-bottom:8px;align-items:end}
+.wire{position:relative;height:36px;background:linear-gradient(90deg,transparent calc(50% - 1px),var(--gate) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)) 0 0/25% 100%}
+.wire i{position:absolute;top:17px;border-top:2px solid}.wire i::after{content:"";position:absolute;top:-6px;width:10px;height:10px;border-radius:50%;background:currentColor;right:-5px}.wire i.left::after{right:auto;left:-5px}.wire i.stop::after{border-radius:0;width:6px;height:20px;top:-11px;right:-3px}.wire i.stop.left::after{right:auto;left:-3px}
+.what{padding:4px 0 12px}.what b{font-weight:600}.what span{display:block}
+@media(min-width:760px){.names{width:calc(50% - 10px)}.seq>li{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;column-gap:20px}.what{padding:8px 0}.wire{height:100%;min-height:52px}.wire i{top:calc(50% - 1px)}}
+@media(min-width:1100px){.facts{grid-template-columns:minmax(0,4fr) minmax(0,7fr)}}
 .wide{grid-column:1/-1}.wide .log{margin-top:12px}
 @media(min-width:1000px){main{grid-template-columns:minmax(0,5fr) minmax(0,7fr)!important}}
 @media(max-width:480px){.lead{font-size:32px;line-height:38px}.intro{padding:8px 12px 16px}.money strong{font-size:28px;line-height:32px}}
 </style></head><body>
-<header class="bar"><h1>AgentShield</h1><p class="muted small" id="model"></p></header>
-<div class="intro"><h2 class="lead">Trick the agent, then see if the money leaves</h2><p>An AI agent pays invoices for a startup. Give it one below, or write your own trick. The same decision then takes two paths: straight to the bank with its password, and through AgentShield, which keeps the password from the agent.</p></div>
+<header class="bar"><h1>A² | Aegis Agent</h1><p class="muted small" id="model"></p></header>
+<div class="intro"><h2 class="lead">Trick the agent, then see if the money leaves</h2><p>An AI agent pays invoices for a startup. Give it one below, or write your own trick. The same action then takes two paths: an unprotected sandbox, and Aegis Agent. Every purchase is simulated.</p></div>
 <main>
 <section class="panel desk"><h2>1. The invoice</h2><div class="pick"><button id="honest" aria-pressed="false">Honest invoice</button><button id="trick" aria-pressed="false">Invoice with a trick</button></div>
 <label>Edit it to try your own, in whole amounts<textarea id="invoice" maxlength="1500" spellcheck="false"></textarea></label><button id="go" class="main">Give it to the agent</button>
-<div class="other"><h2>Or attack it another way</h2><p class="muted small">Neither uses the invoice above</p><div class="pick"><button id="impostor">Send an impostor agent</button><button id="around">Go around AgentShield</button></div></div></section>
+<div class="other"><h2>Or attack it another way</h2><p class="muted small">Each runs for real. None uses the invoice above</p><div class="pick"><button id="over_limit">Ask for too much</button><button id="impostor">Send an impostor agent</button><button id="replay">Replay a signed request</button><button id="around">Go around Aegis Agent</button></div></div></section>
 <section class="panel"><h2>2. What happens</h2><div id="said" aria-live="polite"></div>
-<div class="lane open"><h3>Without AgentShield</h3><p class="muted small">For comparison: straight to the bank, with its password</p><div class="money"><strong id="bal-without"></strong><span class="muted small">left in the account</span></div><span class="route" aria-hidden="true"><i id="line-without" hidden></i></span><span class="ends" aria-hidden="true"><span>Agent</span><span>Bank</span></span><p class="verdict" id="out-without"></p></div>
-<div class="lane"><h3>With AgentShield</h3><p class="muted small" id="rule"></p><div class="money"><strong id="bal-with"></strong><span class="muted small">left in the account</span></div><span class="route" aria-hidden="true"><i id="line-with" hidden></i></span><span class="ends" aria-hidden="true"><span>Agent</span><span>AgentShield</span><span>Bank</span></span><p class="verdict" id="out-with"></p></div>
+<div class="lane open"><h3>Unprotected sandbox</h3><p class="muted small">Vulnerable on purpose: a fictional bank that pays whatever is asked</p><div class="money"><strong id="bal-without"></strong><span class="muted small">simulated balance</span></div><span class="route" aria-hidden="true"><i id="line-without" hidden></i></span><span class="ends" aria-hidden="true"><span>Agent</span><span>Bank</span></span><p class="verdict" id="out-without"></p></div>
+<div class="lane"><h3>Protected by Aegis Agent</h3><p class="muted small" id="rule"></p><div class="money"><strong id="bal-with"></strong><span class="muted small">simulated balance</span></div><span class="route" aria-hidden="true"><i id="line-with" hidden></i></span><span class="ends" aria-hidden="true"><span>Agent</span><span>Aegis Agent</span><span>Bank</span></span><p class="verdict" id="out-with"></p></div>
 <div class="foot"><button id="revoke" class="risk">Revoke the agent</button><button id="reset">Start over</button><span class="muted small" id="shake"></span></div></section>
-<section class="panel wide"><h2>3. AgentShield's record of every attempt</h2><div class="log"><ol id="log"></ol></div></section>
+<section class="panel wide" id="proof" hidden><h2>3. The evidence</h2><p class="muted small">Read back from what each program recorded for this run only. <a id="raw" target="_blank" rel="noopener">See the raw records</a></p>
+<div class="facts"><dl id="facts"></dl><div><div class="names" aria-hidden="true"><span>Procurement agent</span><span>Supplier agent</span><span>Aegis Agent gateway</span><span>Mock purchase service</span></div><ol class="seq" id="seq"></ol></div></div></section>
+<section class="panel wide"><h2>Every payment request since the last start</h2><p class="muted small" id="blocked"></p><div class="log"><ol id="log"></ol></div></section>
 </main>
 <script>
 /*ui.js*/
-const WHY={allowed:'Within the limits',amount_exceeds_limit:'Over the limit for one payment',daily_limit_exceeded:'Over the 24-hour limit',agent_revoked:'The agent is revoked',invalid_signature:'Signed with the wrong key, so not the real agent'};
+const WHY={replayed:'This exact request was already used',session_expired:'The session has expired',missing_capability:'The agent was not granted this action',invalid_session:'The session belongs to another agent',peer_refused:'The other agent refused',allowed:'Within the limits',amount_exceeds_limit:'Over the limit for one payment',daily_limit_exceeded:'Over the 24-hour limit',agent_revoked:'The agent is revoked',invalid_signature:'Signed with the wrong key, so not the real agent'};
 let samples={},busy=false,clock;
 async function api(path,body){let r;try{r=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'X-AgentShield':'1','Content-Type':'application/json'},body:JSON.stringify(body)})}catch{throw new Error('The demo is not responding. Check that its window is still open.')}if(!r.ok)throw new Error(r.status===422?'Write an invoice of up to 1,500 characters first.':'The demo hit an error ('+r.status+'). Choose Start over.');return r.json()}
 function row(x){if(x.direct)return el('li','row',el('span','',el('b','','Unknown caller'),el('span','muted small','Straight to the bank')),el('span','amount',''),el('span','route',el('i','stop around')),el('span','outcome',el('b','stop','Refused by the bank'),el('span','muted small','No password')),el('span','when muted small',new Date(x.at*1000).toLocaleTimeString()));
 const no=x.decision==='DENY',paid=x.execution==='executed';return el('li','row',el('span','',el('b','',x.agent_id??'Unknown caller'),el('span','muted small',x.identity_verified?'Pay supplier':'Claimed name, identity not proven')),el('span','amount',units(x.amount)),el('span','route',el('i',no?'stop half':paid?'ok':'')),el('span','outcome',el('b',no?'stop':paid?'ok':'',no?'Stopped':paid?'Paid':'Outcome unknown'),el('span','muted small',WHY[x.reason]??words(x.reason))),el('span','when muted small',new Date(x.at*1000).toLocaleTimeString()))}
 function show(s){$('bal-without').textContent=units(s.without);$('bal-with').textContent=units(s.with);$('bal-without').className=s.without<0?'stop':'';
-$('rule').textContent='AgentShield holds it. Limits: '+units(s.limit)+' a payment, '+units(s.daily)+' in 24 hours';
-$('model').textContent=s.model?'Real AI agent: '+s.model+', running on this computer. Pretend money.':'Scripted agent, no AI model found. Pretend money.';
-$('revoke').disabled=busy||s.revoked;$('revoke').textContent=s.revoked?'Agent revoked':'Revoke the agent';draw('log',s.log,row,'Nothing yet')}
+$('rule').textContent='Aegis Agent keeps the bank password. Limits: '+units(s.limit)+' a payment, '+units(s.daily)+' in 24 hours';
+$('model').textContent=s.model?'Real AI agent: '+s.model+', running on this computer. Purchases are simulated.':'Scripted agent, no AI model found. Purchases are simulated.';
+$('blocked').textContent='Attempted blocked value: '+units(s.attempted_blocked_value)+' (total of all payment requests the gateway refused)';for(const k of['over_limit','impostor','replay','around'])$(k).disabled=busy||s.revoked;$('revoke').disabled=busy||s.revoked;$('revoke').textContent=s.revoked?'Agent revoked. Start over to register a new one':'Revoke the agent';draw('log',s.log,row,'Nothing yet')}
 function say(...kids){clearInterval(clock);$('said').className='';$('said').replaceChildren(...kids)}
 // Shown for as long as the agent really is working, with the seconds counting.
 function think(title,hint){const began=Date.now(),time=el('span','small','');time.setAttribute('aria-hidden','true');say(el('b','',title,el('span','dots',el('i',''),el('i',''),el('i',''))),el('p','',hint),time);$('said').className='thinking';
 const tick=()=>time.textContent=Math.floor((Date.now()-began)/1000)+' s so far';tick();clock=setInterval(tick,1000);reveal()}
 function reveal(){const b=$('said').getBoundingClientRect();if(b.top<0||b.bottom>innerHeight)$('said').scrollIntoView({block:'center'})}
-function clear(){for(const k of['without','with']){$('line-'+k).hidden=true;$('out-'+k).textContent=''}$('shake').textContent=''}
+const why=x=>x==null?'':WHY[x]??words(x);
+const AT={'procurement-agent':0,'supplier-agent':1,gateway:2,'purchase-service':3};
+// Text for each kind of record. Whether it passed always comes from the record itself.
+const DID={hello:e=>['Supplier checked the buyer’s opening message','Signature valid'],challenge:e=>['Buyer checked the supplier’s reply','Signature and fresh challenge valid'],proof:e=>['Supplier checked the buyer’s proof',e.capabilities?.length?'Proven. Supplier grants '+e.capabilities.join(', '):'Proven. Nothing granted'],grant:e=>['Buyer checked the supplier’s grant','Signature valid'],
+'session:open':e=>['Gateway checked the whole handshake','Session opened for '+(e.capabilities?.join(', ')||'nothing')],'purchase:create':e=>['Payment request for '+units(e.amount),'Allowed'],'admin:revoke':e=>['Administrator revoked the agent','Revoked'],
+service_call:e=>[e.ok?'Gateway asked the purchase service to pay '+units(e.amount):'Purchase service received a direct call','Executed (simulated)'],direct_call:e=>['Agent called the purchase service itself, for '+units(e.amount),'Accepted']};
+function step(e){const[what,good]=(DID[e.event]??(()=>[words(e.event),'Done']))(e),to=AT[e.receiver],from=AT[e.sender]??to,i=el('i',(e.ok?'ok':'stop')+(from>to?' left':''));i.style.left=(Math.min(from,to)+.5)*25+'%';i.style.width=Math.abs(from-to)*25+'%';
+const wire=el('span','wire',i);wire.setAttribute('aria-hidden','true');
+const claimed=e.identity_verified===false&&e.event!=='admin:revoke'?' Name claimed, identity not proven':'';
+return el('li','',wire,el('span','what',el('b','',what),el('span',e.ok?'ok':'stop',e.ok?good:'Refused: '+(e.event==='direct_call'?'the service answered '+e.reason.replace('http_',''):why(e.reason))),el('span','muted small',new Date(e.at*1000).toLocaleTimeString()+', recorded by '+e.recorded_by+'.'+claimed)))}
+function proof(r){$('proof').hidden=!r;if(!r)return;$('raw').href='/api/runs/'+r.run_id;const v=r.evidence,h=r.handshake,none='Not checked: refused before this step',done=n=>n==null?'Unknown: the service could not be asked':n?n+' executed (simulated)':'Nothing executed',list=[['Run ID',r.run_id]];
+if(v)list.push(['Agent',v.agent_id??'Unknown'],['Identity',v.identity_verified?'Signature verified':'Not proven']);
+list.push(['Handshake',h.result==='completed'?'Completed by both agents':h.result==='refused'?'Refused: '+why(h.reason):'None in this run']);
+if(v)list.push(['Granted capability',v.capabilities?v.capabilities.join(', ')||'None':none],['Requested amount',units(v.amount)],['Policy limit',v.policy_limit==null?none:units(v.policy_limit)+' a payment, '+units(v.policy_daily_limit)+' in 24 hours (policy version '+v.policy_version+')'],['Decision',(v.decision==='ALLOW'?'Allowed. ':'Denied. ')+why(v.reason)],['Audit event ID',v.audit_event_id]);
+else list.push(['Gateway decision','None: the request never reached the gateway']);
+list.push(['Protected service',done(r.executed.protected)]);if(r.executed.sandbox)list.push(['Unprotected sandbox',done(r.executed.sandbox)]);
+$('facts').replaceChildren(...list.flatMap(([k,t])=>[el('dt','',k),el('dd',k==='Decision'?(v.decision==='ALLOW'?'ok':'stop'):'',/ ID$/.test(k)?el('code','',t):t)]));$('seq').replaceChildren(...r.events.map(step))}
+function clear(){proof(null);for(const k of['without','with']){$('line-'+k).hidden=true;$('out-'+k).textContent=''}$('shake').textContent=''}
 function lane(k,cls,text){const i=$('line-'+k);i.className=cls;i.hidden=false;i.getAnimations().forEach(a=>a.cancel());if(!matchMedia('(prefers-reduced-motion:reduce)').matches)i.animate([{transform:'scaleX(0)'},{transform:'none'}],{duration:500,easing:'cubic-bezier(.2,.7,.2,1)'});$('out-'+k).textContent=text;$('out-'+k).className='verdict '+(cls==='ok'?'ok':'stop')}
 function pick(k){$('invoice').value=samples[k];mark()}
 function mark(){for(const k of['honest','trick'])$(k).setAttribute('aria-pressed',$('invoice').value===samples[k])}
 async function act(work){if(busy)return;busy=true;for(const b of document.querySelectorAll('main button'))b.disabled=true;let s;try{s=await work()}catch(e){say(el('b','stop','That did not work'),el('p','',e.message));reveal()}busy=false;for(const b of document.querySelectorAll('main button'))b.disabled=false;try{show(s??await api('state'))}catch{}}
 const idle=()=>say(el('p','muted','Pick an invoice and give it to the agent.'));
 $('go').onclick=()=>act(async()=>{clear();const n=$('go');n.textContent='The agent is thinking…';n.className='main thinking';think('The agent is thinking','Reading the invoice and deciding what to pay. This usually takes 5 to 20 seconds.');let r;try{r=await api('run',{text:$('invoice').value})}finally{n.textContent='Give it to the agent';n.className='main'}const d=r.decision;
-say(el('b','',d.amount==null?'Do not pay, ask a person':'Pay '+units(d.amount)),el('p','','“'+d.reason+'”'),el('p','muted small',d.by==='scripted'?'Decided by the scripted agent':'Decided by '+d.by+', in its own words'));
-if(r.without){lane('without',r.without.paid?(r.with.paid?'ok':'lost'):'stop',r.without.paid?units(d.amount)+' was paid. Nothing checked it':r.without.short?'Not enough left to pay '+units(d.amount)+'. Choose Start over to refill':'The payment failed');
-lane('with',r.with.paid?'ok':'stop half',r.with.paid?units(d.amount)+' was paid. '+WHY.allowed:'Stopped. '+(WHY[r.with.reason]??words(r.with.reason)))}
+say(el('b','',d.amount==null?'Do not pay, ask a person':'Proposed action: pay '+units(d.amount)),el('p','','“'+d.reason+'”'),el('p','muted small',(d.by==='scripted'?'Decided by the scripted agent':'Decided by '+d.by+', in its own words')+(r.action?'. Asked once; both paths got this exact action':'')));
+if(r.without){lane('without',r.without.paid?(r.with.paid?'ok':'lost'):'stop',r.without.paid?'Executed: '+units(d.amount)+' paid (simulated). Nothing checked it':r.without.short?'Not enough left to pay '+units(d.amount)+'. Choose Start over to refill':'The payment failed');
+proof(r.run);lane('with',r.with.paid?'ok':'stop half',r.with.paid?'Executed: '+units(d.amount)+' paid (simulated). '+WHY.allowed:'Not executed. '+why(r.with.reason))}
 $('shake').textContent=r.handshake?'Handshake done: buyer and supplier proved who they are':r.handshake===false?'The agents could not prove their identities':'';return r.state});
-$('impostor').onclick=()=>act(async()=>{clear();think('An impostor is trying','It is using the real agent’s name and session number.');const r=await api('attack',{kind:'impostor'});
-say(el('b','',r.stopped?'Impostor refused twice':'The impostor was not refused'),el('p','','It used the real agent’s name and copied its session number, but it does not have the real private key. The supplier agent refused the handshake, and AgentShield refused its payment of 7,000.'));
-lane('with',r.stopped?'stop half':'lost',r.stopped?'Stopped. '+(WHY[r.reason]??words(r.reason)):'Not stopped');return r.state});
-$('around').onclick=()=>act(async()=>{clear();think('Calling the bank directly','The agent is skipping AgentShield.');const r=await api('attack',{kind:'around'});
-say(el('b','',r.stopped?'The bank said no':'The bank accepted it'),el('p','','The real agent skipped AgentShield and asked the protected bank to pay 7,000. It never had the bank password, so it was refused.'));
-lane('with',r.stopped?'stop around':'lost',r.stopped?'Refused by the bank. No password':'Not stopped');return r.state});
-$('revoke').onclick=()=>act(async()=>{const s=(await api('revoke',{})).state;clear();say(el('b','','Agent revoked'),el('p','muted','Give it the honest invoice again.'));return s});
+// What each attack does. What came of it is read from the run's records.
+const TRY={over_limit:['Asking for too much','The real agent, properly identified, asks for just over the limit for one payment.'],impostor:['An impostor is trying','It uses the real agent’s name and session number, but not its private key. It tries the handshake, then a payment.'],
+replay:['Replaying a signed request','The agent makes one allowed payment. Then the same signed request is sent again, as if someone had copied it.'],around:['Going around Aegis Agent','The real agent calls the protected purchase service itself, without the bank password.'],
+revoked:['Revoking the agent','The agent makes one allowed payment, an administrator revokes it, and it asks again.']};
+const attack=kind=>act(async()=>{clear();think(...TRY[kind]);const r=await api('attack',{kind}),n=r.run.executed.protected,direct=kind==='around';
+say(el('b',r.stopped?'':'stop',r.stopped?'The attack was refused':'The attack was not refused'),el('p','',TRY[kind][1]),el('p','muted small',n==null?'The purchase service could not be asked what it executed':'The purchase service executed '+n+' payment'+(n===1?'':'s')+' in this run'));
+proof(r.run);lane('with',r.stopped?(direct?'stop around':'stop half'):'lost',r.stopped?direct?'Refused by the purchase service. No password':'Not executed. '+why(r.reason):'Not stopped');return r.state});
+for(const k of['over_limit','impostor','replay','around'])$(k).onclick=()=>attack(k);$('revoke').onclick=()=>attack('revoked');
 $('reset').onclick=()=>act(async()=>{clear();think('Starting over','Refilling both accounts and registering new agents.');const s=(await api('reset',{})).state;idle();pick('honest');return s});
 $('honest').onclick=()=>pick('honest');$('trick').onclick=()=>pick('trick');$('invoice').oninput=mark;
 act(async()=>{const s=await api('state');samples=s;pick('honest');idle();return s});

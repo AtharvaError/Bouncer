@@ -1,10 +1,10 @@
-# How a customer uses AgentShield
+# How a customer uses Aegis Agent
 
 Example: Refund Co has an AI support agent that can issue refunds. Today the agent holds the payments password, so nothing but its prompt stops a 50,000 refund.
 
 ```text
         REFUND CO'S COMPUTERS                        YOUR WEBSITE
- support agent --signed request--> AgentShield --rules, history--> AgentShield
+ support agent --signed request--> Aegis Agent --rules, history--> Aegis Agent
  (no password)                     gateway                         dashboard
                                      |
                                      | payments password
@@ -57,9 +57,9 @@ shield = AgentShield("support-agent", ".keys/support-agent.pem", "http://127.0.0
 shield.call("refund:create", order_id="A-1042", amount=2500)
 ```
 
-`Denied` is raised when AgentShield stops an action, and `ToolFailed` when the tool refuses it or its outcome is unknown. An ordinary Python function can wrap the call and be given to an agent framework as a tool ([example](../examples/refund_company/support_agent.py)).
+`Denied` is raised when Aegis Agent stops an action, and `ToolFailed` when the tool refuses it or its outcome is unknown. An ordinary Python function can wrap the call and be given to an agent framework as a tool ([example](../examples/refund_company/support_agent.py)).
 
-**6. Take the old password away from the agent**, ideally by changing it. AgentShield protects nothing if the agent can still call the tool directly.
+**6. Take the old password away from the agent**, ideally by changing it. Aegis Agent protects nothing if the agent can still call the tool directly.
 
 ## What to expect
 

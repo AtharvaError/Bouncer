@@ -8,6 +8,7 @@ import uvicorn
 from . import agent, gateway, purchase_service
 from .protocol import PURCHASE
 from .store import Store
+from .trace import send_run
 
 
 def env(name: str) -> str:
@@ -19,7 +20,8 @@ def env(name: str) -> str:
 
 def client(name: str) -> httpx.Client:
     # trust_env=False: never send local traffic through a configured proxy.
-    return httpx.Client(base_url=env(name), timeout=10, trust_env=False)
+    return httpx.Client(base_url=env(name), timeout=10, trust_env=False,
+                        event_hooks={"request": [send_run]})
 
 
 def build(role: str):

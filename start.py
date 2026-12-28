@@ -1,4 +1,4 @@
-"""Starts the AgentShield demo. The first run sets itself up, which needs internet.
+"""Starts the Aegis Agent demo. The first run sets itself up, which needs internet.
 
 Windows: double-click start.bat        Mac or Linux: python3 start.py
 """
@@ -14,7 +14,7 @@ PYTHON = HERE / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/pyt
 
 def main() -> int:
     if sys.version_info < (3, 11):
-        print(f"AgentShield needs Python 3.11 or newer. This is {sys.version.split()[0]}.\n"
+        print(f"Aegis Agent needs Python 3.11 or newer. This is {sys.version.split()[0]}.\n"
               "Get it from https://www.python.org/downloads/")
         return 1
     # Also repairs a setup that was closed halfway.

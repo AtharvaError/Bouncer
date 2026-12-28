@@ -16,6 +16,8 @@ from pathlib import Path
 
 import httpx
 
+from .trace import send_run
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -41,7 +43,8 @@ class Stack:
     def run(self, command: list[str], port: int, environment: dict) -> httpx.Client:
         child = subprocess.Popen([sys.executable, *command], cwd=ROOT, env=environment)
         self.children.append(child)
-        client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=15, trust_env=False)
+        client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=15, trust_env=False,
+                              event_hooks={"request": [send_run]})
         for _ in range(150):
             if child.poll() is not None:
                 break
@@ -61,7 +64,7 @@ class Stack:
 
 
 def main() -> int:
-    options = argparse.ArgumentParser(description="AgentShield demo")
+    options = argparse.ArgumentParser(description="Aegis Agent demo")
     options.add_argument("--pause", action="store_true", help="wait for Enter before each step")
     options.add_argument("--serve", action="store_true", help="keep the dashboard running")
     options.add_argument("--port", type=int, default=8400, help="gateway port (0 = any free port)")

@@ -13,7 +13,7 @@ def main() -> None:
     new.add_argument("--folder", default=".keys")
     gateway = commands.add_parser("gateway", help="run the gateway beside your tools")
     gateway.add_argument("config", nargs="?", default="gateway.toml")
-    cloud = commands.add_parser("cloud", help="run the hosted dashboard (AgentShield staff)")
+    cloud = commands.add_parser("cloud", help="run the hosted dashboard (Aegis Agent staff)")
     cloud.add_argument("--port", type=int, default=8600)
     cloud.add_argument("--database", default="cloud.db")
     cloud.add_argument("--local", action="store_true",

@@ -106,7 +106,7 @@ def password_ok(password: str, stored: str) -> bool:
 
 def create_app(path: str, secure_cookies: bool = True, clock=time.time) -> FastAPI:
     store = Database(path, SCHEMA)
-    app = FastAPI(title="AgentShield cloud", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Aegis Agent cloud", docs_url=None, redoc_url=None, openapi_url=None)
     nobody = hash_password(secrets.token_hex(16))  # same work when the email is unknown
     # shortcut: failures are counted in memory, move to the database with a second server
     failures: dict[str, list[int]] = {}

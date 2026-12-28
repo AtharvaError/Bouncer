@@ -1,4 +1,4 @@
-"""Stands in for a tool the customer already has. It knows nothing about AgentShield."""
+"""Stands in for a tool the customer already has. It knows nothing about Aegis Agent."""
 import hmac
 import os
 import sys

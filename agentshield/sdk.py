@@ -18,7 +18,7 @@ from . import protocol as p
 
 
 class Denied(Exception):
-    """AgentShield stopped the action. It did not run."""
+    """Aegis Agent stopped the action. It did not run."""
 
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -38,7 +38,7 @@ class AgentShield:
                  http: httpx.Client | None = None, clock=time.time):
         key = serialization.load_pem_private_key(Path(key_file).read_bytes(), password=None)
         if not isinstance(key, Ed25519PrivateKey):
-            raise ValueError(f"{key_file} is not an AgentShield agent key")
+            raise ValueError(f"{key_file} is not an Aegis Agent agent key")
         self._key, self._clock = key, clock
         self.agent_id, self.gateway_url = agent_id, gateway_url
         self._http = http or httpx.Client(base_url=gateway_url, timeout=60)

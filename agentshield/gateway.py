@@ -12,6 +12,7 @@ from pydantic import Field
 
 from . import protocol as p
 from .store import Store
+from .trace import RUN, tag_run
 from .ui import page
 
 SESSION_TTL = 300
@@ -42,7 +43,7 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
                admin_token: str, clock=time.time) -> FastAPI:
     require_secret(service_token)
     require_secret(admin_token)
-    app = FastAPI(title="AgentShield gateway")
+    app = FastAPI(title="Aegis Agent gateway", dependencies=[Depends(tag_run)])
     service_auth = {"Authorization": f"Bearer {service_token}"}
 
     def now() -> int:
@@ -58,6 +59,9 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
              facts.get("scope"), decision, reason, facts.get("policy_version"),
              "pending" if decision == "ALLOW" and facts["action"] == p.PURCHASE
              else "not_executed" if decision == "DENY" else "n/a"))
+        if RUN.get():  # a label for the demo page, never part of a decision
+            db.execute("INSERT INTO audit_runs VALUES (?,?,?)",
+                       (decision_id, RUN.get(), time.time()))
         return decision_id
 
     def decide(facts: dict, evaluate):
@@ -272,6 +276,24 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
             "AND (?2 IS NULL OR decision=?2) AND (?3 IS NULL OR reason=?3) "
             "ORDER BY rowid DESC LIMIT ?4", (agent_id, decision, reason, limit))
 
+    @app.get("/admin/runs/{run_id}", dependencies=guarded)
+    def one_run(run_id: str):
+        """Only what the gateway and the purchase service recorded for one run."""
+        try:
+            response = service.get("/events", params={"run_id": run_id}, headers=service_auth)
+            response.raise_for_status()
+            calls = response.json()["calls"]
+        except (httpx.HTTPError, ValueError, KeyError):
+            calls = None  # shown as unavailable, never as "not executed"
+        return {
+            "audit": store.rows(
+                "SELECT a.decision_id, r.at, a.agent_id, a.identity_verified, a.action, "
+                "a.amount, a.scope, a.decision, a.reason, a.policy_version, a.execution "
+                "FROM audit a JOIN audit_runs r ON r.decision_id=a.decision_id "
+                "WHERE r.run_id=? ORDER BY a.rowid", (run_id,)),
+            "service_calls": calls,
+        }
+
     @app.get("/admin/overview", dependencies=guarded)
     def overview():
         try:
@@ -294,6 +316,9 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
             "counts": {row["decision"]: row["n"] for row in store.rows(
                 "SELECT decision, COUNT(*) n FROM audit WHERE action=? GROUP BY decision",
                 (p.PURCHASE,))},
+            "attempted_blocked_value": store.rows(
+                "SELECT COALESCE(SUM(amount), 0) AS n FROM audit "
+                "WHERE action=? AND decision='DENY'", (p.PURCHASE,))[0]["n"],
             "service": events,
         }
 

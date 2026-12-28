@@ -40,7 +40,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="agentshield-", ignore_cleanup_errors=True) as data:
         try:
-            print("\n== AgentShield (you host this)")
+            print("\n== Aegis Agent (you host this)")
             cloud = stack.run(["-m", "agentshield.cli", "cloud", "--local", "--port", str(cloud_port),
                                "--database", str(Path(data, "cloud.db"))], cloud_port, clean)
             cloud.headers["X-AgentShield"] = "1"
@@ -61,7 +61,7 @@ def main() -> int:
             stack.run(["-m", "agentshield.cli", "gateway", str(config_file)], gateway_port,
                       clean | {"PAYMENTS_API_KEY": payments_key,
                                "AGENTSHIELD_GATEWAY_KEY": gateway_key})
-            print("   Payments tool and AgentShield gateway are running")
+            print("   Payments tool and Aegis Agent gateway are running")
             key_file, code = new_agent("support-agent", str(Path(data, "keys")))
             cloud.post("/api/agents", json={"code": code}).raise_for_status()
             cloud.put("/api/rules", json={"agent_id": "support-agent", "action": "refund:create",
