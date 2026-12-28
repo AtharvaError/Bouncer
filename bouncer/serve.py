@@ -22,13 +22,12 @@ def env(name: str) -> str:
     return value
 
 
-def client(name: str, timeout: int = 10) -> httpx.Client:
-    # trust_env=False: never send local traffic through a configured proxy.
-    return httpx.Client(base_url=env(name), timeout=timeout, trust_env=False,
-                        event_hooks={"request": [send_run]})
+def build(role: str, env=env):
+    def client(name: str, timeout: int = 10) -> httpx.Client:
+        # trust_env=False: never send local traffic through a configured proxy.
+        return httpx.Client(base_url=env(name), timeout=timeout, trust_env=False,
+                            event_hooks={"request": [send_run]})
 
-
-def build(role: str):
     if role == "gateway":
         return gateway.create_app(Store(env("DB")), client("SERVICE_URL"),
                                   env("SERVICE_TOKEN"), env("ADMIN_TOKEN"))

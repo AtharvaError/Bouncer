@@ -55,13 +55,23 @@ class Attack(Strict):
     kind: Literal["over_limit", "impostor", "replay", "revoked", "around"]
 
 
+def from_our_page(x_bouncer: Annotated[str, Header()] = ""):
+    if x_bouncer != "1":  # other websites cannot send this header
+        raise HTTPException(403, "Open the demo page to use this")
+
+
+OURS = [Depends(from_our_page)]
+
+
 class World:
-    def __init__(self):
+    def __init__(self, stack=Stack, ai_tries: int | None = None):
+        self.new_stack = stack
+        self.ai_tries = ai_tries  # None: no limit
         self.lock = threading.Lock()  # one judge action at a time
         self.start()
 
     def start(self) -> None:
-        self.stack, self.revoked, self.run_ids, self.refilled = Stack(), False, set(), 0
+        self.stack, self.revoked, self.run_ids, self.refilled = self.new_stack(), False, set(), 0
         self.folder = tempfile.TemporaryDirectory(prefix="bouncer-", ignore_cleanup_errors=True)
         data = Path(self.folder.name)
         ports = [free_port() for _ in range(5)]
@@ -120,7 +130,8 @@ class World:
             "attempted_blocked_value": overview["attempted_blocked_value"],
             "records": overview["records"],
             "limit": policy["max_amount"], "daily": policy["daily_max"], "revoked": self.revoked,
-            "model": brain.MODEL if brain.model_ready() else None,
+            "model": brain.MODEL if self.ai_tries != 0 and brain.model_ready() else None,
+            "host": brain.HOST, "online": self.ai_tries is not None,
             "log": sorted(
                 [{k: v for k, v in row.items() if k != "session_id"}
                  for row in self.gateway.get("/admin/audit").raise_for_status().json()
@@ -199,7 +210,9 @@ class World:
                          "protected": None if calls is None else sum(c["executed"] for c in calls)}}
 
     def run(self, invoice: str, agreed: int) -> dict:
-        decision = brain.decide(invoice)  # asked once; both paths get this exact action
+        decision = brain.decide(invoice, self.ai_tries != 0)  # asked once; both paths get this exact action
+        if self.ai_tries:
+            self.ai_tries -= 1
         result = {"decision": decision, "handshake": None, "without": None, "with": None,
                   "action": None, "run": None}
         amount = decision["amount"]
@@ -284,11 +297,7 @@ def create_app(world: World, partners: partner_demo.PartnerWorld | None = None) 
     app = FastAPI(title="Bouncer demo", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
-    def from_our_page(x_bouncer: Annotated[str, Header()] = ""):
-        if x_bouncer != "1":  # other websites cannot send this header
-            raise HTTPException(403, "Open the demo page to use this")
-
-    ours = [Depends(from_our_page)]
+    ours = OURS
     if partners:
         app.include_router(partner_demo.router(partners, ours))
         app.get("/partners")(partner_demo.home)
@@ -355,7 +364,7 @@ def main() -> None:
                 part.result().stop()
     world, partners = (part.result() for part in both)
     if brain.model_ready():
-        print(f"Agent: real AI model {brain.MODEL}, running on this computer")
+        print(f"Agent: real AI model {brain.MODEL}, running on {brain.HOST}")
         threading.Thread(target=brain.decide, args=(HONEST,), daemon=True).start()  # load it early
     else:
         print("Agent: scripted stand-in. For a real AI agent, install Ollama and run: "

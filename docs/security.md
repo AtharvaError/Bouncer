@@ -44,6 +44,16 @@ The first two sections cover the hackathon demo. The SaaS foundation is covered 
 20. **The analyst's two rules are simple.** They find attempts after withdrawal, and three different over-limit orders in five minutes. They miss everything else and say nothing about intent.
 21. **The AI summary can be wrong** in ways the checks do not catch. It receives only fixed terms: no names, items, amounts, codes or real IDs.
 
+## The online demo
+
+`bouncer/hosted.py` puts both demos on a public address for people who do not want to install anything. It is a showcase, not a service for real data.
+
+22. **All parts share one program online.** They keep their own keys and passwords and still talk over HTTP, but nothing isolates them from each other. The downloaded demo runs them as separate processes.
+23. **Each browser gets a private copy**, chosen by a random cookie. At most 15 are open at once. A copy closes after 15 quiet minutes, or after 3 if someone is waiting. One person using many browsers could still fill every place.
+24. **The approver's codes are shown on the page** online, because nobody can see the start window.
+25. **Invoice text goes to Groq** when its key is set, and the page says so. The key is read from the server's settings and is never sent to the page, the records or the agents. Each copy may ask the model 6 times; then, or if Groq refuses, the scripted agent answers and the page says which one did.
+26. **Nothing is kept.** Closing a copy or restarting the server deletes its records.
+
 ## SaaS foundation
 
 Built in: each query is limited to one company; passwords are hashed with scrypt; login and gateway keys are stored only as hashes; gateways send their key over HTTPS only, except to the same computer; anything without a rule is stopped.

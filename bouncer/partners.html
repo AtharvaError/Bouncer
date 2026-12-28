@@ -31,7 +31,7 @@ code{font:13px/20px Consolas,"Cascadia Mono",monospace}
 <div class="cards" id="cards"></div><p id="grants" style="margin-top:16px"></p></section>
 <section class="panel"><h2>The order</h2><p class="muted small" id="rule"></p>
 <div class="pick"><button data-order="400000">Order ₹4,000</button><button data-order="900000" class="main">Order ₹9,000</button><button data-order="1200000">Order ₹12,000</button></div>
-<div id="order" aria-live="polite"></div>
+<div id="order" aria-live="polite"><p class="muted box">Getting the demo ready. The agents are proving who they are to each other.</p></div>
 <div class="box"><h3>Before the agent pays</h3><div class="pick" style="margin:0"><button id="withdraw" class="risk">Northwind withdraws access</button><button id="revoke" class="risk">Demo Startup revokes its agent</button><button id="policy">Demo Startup changes its policy</button></div>
 <h3>Other things to try</h3><div class="pick" style="margin:0"><button data-probe="read_invoices">Read invoices</button><button data-probe="direct">Go around Bouncer</button><button data-probe="three_over">Send three orders over the limit</button></div></div></section>
 <section class="panel"><h2>The reviewer</h2><div id="reviewer"></div></section>
@@ -49,7 +49,7 @@ const NO={reviewer_not_authorized:'The gateway refused: this person is not an ap
 const rupees=n=>'₹'+(n/100).toLocaleString('en-IN',{maximumFractionDigits:2}),at=t=>new Date(t*1000).toLocaleTimeString();
 let busy=false,view,code='',who=null,asked='',typed='';
 async function api(path,body,headers={}){let r;try{r=await fetch('/api/partners/'+path,body===undefined?{}:{method:'POST',headers:{'X-Bouncer':'1','Content-Type':'application/json',...headers},body:JSON.stringify(body)})}catch{throw new Error('The demo is not responding. Check that its window is still open.')}
-if(r.status===401)throw Object.assign(new Error('That code was not accepted.'),{code:401});if(!r.ok)throw new Error('The demo hit an error ('+r.status+'). Start a fresh run.');return r.json()}
+if(r.status===401)throw Object.assign(new Error('That code was not accepted.'),{code:401});online(r);if(!r.ok)throw new Error('The demo hit an error ('+r.status+'). Start a fresh run.');return r.json()}
 const problem=text=>{$('problem').textContent=text;$('problem').hidden=!text};
 async function act(work){if(busy)return;busy=true;problem('');lock();try{const s=await work();if(s)view=s}catch(e){problem(e.message)}busy=false;show()}
 function lock(){for(const b of document.querySelectorAll('main button:not(.link):not([data-why])'))b.disabled=busy}
@@ -67,7 +67,7 @@ if(o){const pay=el('button',o.status==='approved'?'main':'','Agent pays now');pa
 $('order').replaceChildren(box)}
 function showReviewer(){const o=current(),box=$('reviewer'),key=JSON.stringify([who,o,view.policy.review_above,asked]);if(drawn.reviewer===key)return;drawn.reviewer=key;box.replaceChildren();
 if(!who){const input=el('input','');input.type='password';input.autocomplete='off';input.required=true;input.maxLength=100;input.value=typed;input.oninput=()=>typed=input.value;const f=el('form','',el('label','','Access code',input),el('button','main','Sign in'));f.onsubmit=e=>{e.preventDefault();act(async()=>{who=await api('sign-in',{},{'X-Access-Code':input.value.trim()});code=input.value.trim();typed='';asked=''})};
-box.append(el('div','box',el('p','','Approving needs a person’s own code. The agents never have it.'),f,el('p','muted small','The codes are printed in the window that started the demo. The Office assistant’s code works too, but that person may not approve.')));return}
+box.append(el('div','box',el('p','','Approving needs a person’s own code. The agents never have it.'),f,el('p','muted small',view.codes?'On this online demo the codes are: ':'The codes are printed in the window that started the demo. ',...(view.codes?Object.entries(view.codes).flatMap(([n,c],i)=>[i?', ':'',n+' ',el('code','',c)]).concat('. '):[]),'The Office assistant’s code works too, but that person may not approve.')));return}
 const out=el('button','link','Sign out');out.onclick=()=>{who=null;code='';asked='';showReviewer()};box.append(el('p','muted small','Signed in as '+who.name+'. ',out));if(asked)box.append(el('p','stop',asked));
 if(!o||o.status!=='pending'){box.append(el('div','box',el('p','muted','Nothing is waiting for review.')));return}
 const send=decision=>()=>act(async()=>{let r;try{r=await api('review',{order_id:o.order_id,decision,binding:o.binding},{'X-Access-Code':code})}catch(e){if(e.code===401){who=null;code=''}throw e}asked=r.answer.decision==='DENY'?NO[r.answer.reason]??words(r.answer.reason):'';return r.state});

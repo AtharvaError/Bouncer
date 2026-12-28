@@ -43,7 +43,7 @@ HANDSHAKE = [("hello", True, "verified"), ("challenge", True, "verified"),
 
 def test_one_captured_action_takes_both_paths(judge, monkeypatch):
     answers = iter([70_000, 1])  # a second question would get a different answer
-    monkeypatch.setattr(brain, "decide", lambda _text: {
+    monkeypatch.setattr(brain, "decide", lambda _text, *_: {
         "amount": next(answers), "by": "test", "reason": "x"})
     result = judge.post("/api/run", json={"text": showcase.TRICK, "agreed": 7000}).json()
     run = result["run"]

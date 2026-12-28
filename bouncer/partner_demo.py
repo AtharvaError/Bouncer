@@ -57,12 +57,13 @@ class ReviewBody(Strict):
 
 
 class PartnerWorld:
-    def __init__(self):
+    def __init__(self, stack=Stack, show_codes: bool = False):
+        self.show_codes = show_codes  # only online, where nobody can see the start window
         self.lock = threading.Lock()
         self.issuer = {org: Ed25519PrivateKey.generate() for org in (BUYER, SUPPLIER)}
         self.codes = {name: secrets.token_hex(5) if name in ("Finance approver", "Office assistant")
                       else secrets.token_urlsafe(32) for name, _, _ in PEOPLE}
-        self.stack = Stack()
+        self.stack = stack()
         self.folder = tempfile.TemporaryDirectory(prefix="bouncer-", ignore_cleanup_errors=True)
         data, token = Path(self.folder.name), secrets.token_urlsafe(32)
         ports = [free_port() for _ in range(4)]
@@ -187,6 +188,8 @@ class PartnerWorld:
         found = analyst.incidents(everything)
         cited = {i for incident in found for i in incident["event_ids"]}
         return view | {
+            "codes": {name: self.codes[name] for name in ("Finance approver", "Office assistant")}
+                     if self.show_codes else None,
             "run_id": self.run_id, "order_id": self.order_id, "simulated": True,
             "timeline": sorted(timeline, key=lambda event: event["at"]), "incidents": found,
             "cited": {e["event_id"]: analyst.describe(e, view["names"])

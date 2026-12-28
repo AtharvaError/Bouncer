@@ -245,7 +245,7 @@ def check_reading(raw: str, focus: dict, ids: dict[str, str]) -> Reading:
 
 def read_with_ai(events: list[dict], focus: dict, ask=ask_ollama) -> dict:
     """An AI reading, or the reason there is none. The caller always has `explain` to show."""
-    if ask is ask_ollama and not brain.model_ready():
+    if ask is ask_ollama and (brain.GROQ_KEY or not brain.model_ready()):
         return {"source": "rules", "note": "No local AI model is running"}
     records, ids = prompt_records(related(events, focus), focus)
     try:

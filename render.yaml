@@ -1,0 +1,14 @@
+# Puts the online demo on Render's free plan.
+services:
+  - type: web
+    name: bouncer-demo
+    runtime: python
+    plan: free
+    buildCommand: pip install .
+    startCommand: python -m bouncer.hosted
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: BOUNCER_GROQ_KEY   # optional; without it the scripted agent answers
+        sync: false

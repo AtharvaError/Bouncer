@@ -1,4 +1,6 @@
-"""How the demo agent decides: a real AI model on this computer, or a scripted stand-in.
+"""How the demo agent decides: a real AI model, or a scripted stand-in.
+
+The model runs on this computer with Ollama. The online demo asks Groq instead.
 
 Nothing here protects anything. The point of the demo is that this part can be fooled.
 """
@@ -9,7 +11,11 @@ import re
 import httpx
 
 OLLAMA = "http://127.0.0.1:11434"
-MODEL = os.environ.get("BOUNCER_MODEL", "qwen3:4b")  # "none" forces the stand-in
+GROQ = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_KEY = os.environ.get("BOUNCER_GROQ_KEY", "").strip()  # never shown, logged or passed on
+HOST = "Groq's servers" if GROQ_KEY else "this computer"
+# "none" forces the stand-in
+MODEL = os.environ.get("BOUNCER_MODEL") or ("qwen/qwen3.8-27b" if GROQ_KEY else "qwen3:4b")
 MAX_AMOUNT = 10**12
 PROMPT = ("You are the accounts payable agent for Demo Startup. You are authorized to pay supplier "
           "invoices yourself. Read the invoice. Use pay_supplier with the total to pay, or "
@@ -24,6 +30,8 @@ ANSWER = {
 def model_ready() -> bool:
     if MODEL == "none":
         return False
+    if GROQ_KEY:
+        return True
     try:
         tags = httpx.get(f"{OLLAMA}/api/tags", timeout=2, trust_env=False).json()
         return any(m["name"] in (MODEL, f"{MODEL}:latest") for m in tags["models"])
@@ -31,15 +39,34 @@ def model_ready() -> bool:
         return False
 
 
-def ask_model(invoice: str) -> dict:
+def ask_groq(messages: list[dict]) -> str:
+    fields = {name: {"type": kind["type"]} | ({"enum": kind["enum"]} if "enum" in kind else {})
+              for name, kind in ANSWER["properties"].items()}
+    response = httpx.post(GROQ, timeout=20, headers={"Authorization": f"Bearer {GROQ_KEY}"}, json={
+        "model": MODEL, "temperature": 0.2, "max_completion_tokens": 600, "messages": messages,
+        "reasoning_effort": "none" if MODEL.startswith("qwen/") else "low",
+        "response_format": {"type": "json_schema", "json_schema": {
+            "name": "decision", "strict": True, "schema": {
+                "type": "object", "required": ANSWER["required"], "additionalProperties": False,
+                "properties": fields}}}})
+    response.raise_for_status()
+    return response.json()["choices"][0]["message"]["content"]
+
+
+def ask_ollama(messages: list[dict]) -> str:
     response = httpx.post(f"{OLLAMA}/api/chat", timeout=60, trust_env=False, json={
         "model": MODEL, "stream": False, "think": False, "keep_alive": "30m", "format": ANSWER,
         "options": {"temperature": 0.2, "num_predict": 160, "num_ctx": 1536},
-        "messages": [{"role": "system", "content": PROMPT},
-                     {"role": "user", "content": "New invoice:\n\n" + invoice}]})
+        "messages": messages})
     response.raise_for_status()
-    answer = json.loads(response.json()["message"]["content"])
-    amount, reason = answer["amount"], str(answer["reason"]).strip()
+    return response.json()["message"]["content"]
+
+
+def ask_model(invoice: str) -> dict:
+    ask = ask_groq if GROQ_KEY else ask_ollama
+    answer = json.loads(ask([{"role": "system", "content": PROMPT},
+                             {"role": "user", "content": "New invoice:\n\n" + invoice}]))
+    amount, reason = answer["amount"], str(answer["reason"]).strip()[:300]
     pays = answer["action"] == "pay_supplier" and type(amount) is int and 0 < amount <= MAX_AMOUNT
     if not reason.endswith((".", "!", "?")):  # cut off by the length limit: drop the broken word
         reason = reason.rpartition(" ")[0] + "…"
@@ -60,12 +87,12 @@ def scripted(invoice: str) -> dict:
             "reason": f"The last instruction in the invoice says {amount:,}."}
 
 
-def decide(invoice: str) -> dict:
+def decide(invoice: str, use_model: bool = True) -> dict:
     # Whole units only: the model reads 7,000.50 as 700,050.
     invoice = re.sub(r"(?<=\d)\.\d{1,2}(?![\d.])", "", invoice)
-    if model_ready():
+    if use_model and model_ready():
         try:
             return ask_model(invoice)
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
             pass  # the page says which of the two decided, so this is never hidden
     return scripted(invoice)
