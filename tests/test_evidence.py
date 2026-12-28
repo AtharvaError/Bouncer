@@ -5,20 +5,21 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from bouncer import brain, demo, showcase
+from bouncer import showcase, stack
+from bouncer.invoice import brain
 
 
 @pytest.fixture(scope="module")
 def judge():
     """The page's own API, with the scripted agent, plus every process's start-up settings."""
-    patch, settings, start = pytest.MonkeyPatch(), [], demo.Stack.start
+    patch, settings, start = pytest.MonkeyPatch(), [], stack.Stack.start
 
     def remember(stack, role, port, **values):
         settings.append((role, port, {k: str(v) for k, v in values.items()}))
         return start(stack, role, port, **values)
 
     patch.setattr(brain, "MODEL", "none")
-    patch.setattr(demo.Stack, "start", remember)
+    patch.setattr(stack.Stack, "start", remember)
     world = showcase.World()
     with TestClient(showcase.create_app(world), headers={"X-Bouncer": "1"}) as client:
         client.world, client.settings = world, settings[:5]

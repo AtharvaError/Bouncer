@@ -5,8 +5,7 @@ import json
 import os
 
 from agents import Agent, Model, ModelResponse, Runner, Usage, function_tool, set_tracing_disabled
-from openai.types.responses import (
-    ResponseFunctionToolCall, ResponseOutputMessage, ResponseOutputText)
+from openai.types.responses import ResponseFunctionToolCall, ResponseOutputMessage, ResponseOutputText
 
 from bouncer.sdk import Bouncer, Denied, NeedsApproval, ToolFailed
 

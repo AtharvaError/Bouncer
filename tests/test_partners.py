@@ -8,13 +8,14 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from bouncer import analyst, partner_demo
-from bouncer import partner_agent as pa
-from bouncer import partner_gateway as pg
-from bouncer import passport as pp
-from bouncer import protocol as p
-from bouncer import purchase_service
-from bouncer.store import Database
+from bouncer.core import passport as pp
+from bouncer.core import protocol as p
+from bouncer.core.store import Database
+from bouncer.invoice import purchase_service
+from bouncer.partners import agent as pa
+from bouncer.partners import analyst
+from bouncer.partners import demo as partner_demo
+from bouncer.partners import gateway as pg
 
 TOKEN = "s" * 40
 A, B, C = "demo-startup", "northwind-parts", "other-company"

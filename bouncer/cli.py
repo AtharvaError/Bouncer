@@ -21,7 +21,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "new-agent":
-        from .protocol import Rejected
+        from .core.protocol import Rejected
         from .sdk import new_agent
         try:
             path, code = new_agent(args.name, args.folder)
@@ -33,10 +33,10 @@ def main() -> None:
               f"Paste this code into the dashboard:\n{code}")
         return
     if args.command == "gateway":
-        from .edge import from_settings
+        from .product.edge import from_settings
         app, port = from_settings(args.config)
     else:
-        from .cloud import create_app
+        from .product.cloud import create_app
         app, port = create_app(args.database, secure_cookies=not args.local), args.port
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 

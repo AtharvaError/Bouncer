@@ -20,16 +20,16 @@ import httpx
 from fastapi import APIRouter, Body, HTTPException
 from pydantic import Field, ValidationError
 
-from . import brain
-from . import protocol as p
-from .demo import ROOT, Stack, free_port
-from .lab import Change, Engine, NewRun, Refused, RemoteEngine, Review
-from .lab_agent import AgentBox, RemoteBox
-from .lab_scenarios import GROUPS, PRESETS, TOUR, TOUR_PARTS, Job, Scenario, Step, build, task_for
-from .lab_tools import TOOLS, LocalTools
-from .partner_gateway import hash_code
-from .policy import first_difference
-from .ui import page
+from ..core import protocol as p
+from ..core.policy import first_difference
+from ..invoice import brain
+from ..partners.gateway import hash_code
+from ..stack import ROOT, Stack, free_port
+from ..web import page
+from .agent import AgentBox, RemoteBox
+from .engine import Change, Engine, NewRun, Refused, RemoteEngine, Review
+from .scenarios import GROUPS, PRESETS, TOUR, TOUR_PARTS, Job, Scenario, Step, build, task_for
+from .tools import TOOLS, LocalTools
 
 PEOPLE = [("Nikhil Jain", "reviewer", "Reviewer, may approve"),
           ("Dev Patel", "viewer", "Viewer, may only look")]

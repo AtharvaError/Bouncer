@@ -22,7 +22,7 @@ Your AI agent  --signed request-->  Bouncer gateway  --your password-->  Your to
 
 The dashboard sees the agent's name, the action, the amount and the decision. It never gets your tool's password or the rest of the request.
 
-The [Interactive Lab](docs/lab.md) lets you see this working first. It also has tested examples for plain Python, LangGraph, CrewAI and the OpenAI Agents SDK in [examples/lab](examples/lab).
+The [Interactive Lab](lab.md) lets you see this working first. It also has tested examples for plain Python, LangGraph, CrewAI and the OpenAI Agents SDK in [examples/lab](../examples/lab).
 
 ## What you need
 
@@ -40,7 +40,7 @@ In a new, empty folder:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python -m pip install git+https://github.com/Sanket-builds/bouncer.git
+.\.venv\Scripts\python -m pip install git+https://github.com/Sanket-builds/Bouncer.git
 ```
 
 Use the full address. `pip install bouncer` would install a different project with the same name.
@@ -162,7 +162,7 @@ Both decisions appear in the dashboard. Choose **Revoke** beside the agent, wait
 
 ## Connect your own tool
 
-1. **Describe it.** Add an section like `[actions."refund:create"]` to `gateway.toml` for each thing an agent may do. Restart the gateway.
+1. **Describe it.** Add a section like `[actions."refund:create"]` to `gateway.toml` for each thing an agent may do. Restart the gateway.
 2. **Move the password.** Put it in the gateway's environment and delete it from the agent.
 3. **Change the password.** The agent may have kept a copy. Bouncer protects nothing if the agent can still reach the tool directly.
 4. **Replace the direct call** in your agent with `shield.call(...)`, as in `agent.py`.
@@ -171,7 +171,7 @@ Both decisions appear in the dashboard. Choose **Revoke** beside the agent, wait
 
 Your tool receives the listed fields as JSON, the password as `Authorization: Bearer ...`, and an `Idempotency-Key` that is different for every approved request.
 
-**Agent frameworks:** `refund` is an ordinary Python function, which is what many frameworks accept as a tool. We have not tested any particular framework.
+**Agent frameworks:** `refund` is an ordinary Python function, which is what many frameworks accept as a tool. We tested it with LangGraph, CrewAI and the OpenAI Agents SDK, using a fixed plan in place of a real AI model. See [examples/lab](../examples/lab).
 
 ## When something is stopped
 
@@ -197,4 +197,4 @@ Your tool receives the listed fields as JSON, the password as `Authorization: Be
 
 This version checks who the agent is, what it may do, and how much. It does **not** yet include two things shown in our demos: comparing a payment with an agreed order, and asking a person to approve.
 
-It would also need HTTPS, hosting, backups, encrypted keys and an independent security review. The full list is in [docs/security.md](docs/security.md).
+It would also need HTTPS, hosting, backups, encrypted keys and an independent security review. The full list is in [security.md](security.md).

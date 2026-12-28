@@ -10,10 +10,10 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import Field
 
-from . import protocol as p
-from .store import Store
-from .trace import RUN, tag_run
-from .ui import page
+from ..core import protocol as p
+from ..core.store import Store
+from ..core.trace import RUN, tag_run
+from ..web import page
 
 SESSION_TTL = 300
 SPEND_WINDOW = 24 * 60 * 60  # rolling, so there is no midnight reset to exploit

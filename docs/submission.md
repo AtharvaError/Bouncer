@@ -26,7 +26,7 @@ Bouncer compares each payment with what the company agreed to pay, from its own 
 
 The demo opens on a ten-step tour of one company, Acme Logistics. The same gateway allows a shipment lookup, blocks a customer export that a note in the record asked for, and holds a ₹75,000 refund until a reviewer approves it. The last step shows the same refund under a different limit, without running it.
 
-After that, 20 scenarios can be changed and compared, from hospital records to software releases. [docs/lab.md](docs/lab.md) has a 90-second script.
+After that, 20 scenarios can be changed and compared, from hospital records to software releases. [lab.md](lab.md) has a 90-second script.
 
 ## See it
 
@@ -55,7 +55,7 @@ We wrote 12 invoices, 4 honest and 8 with different tricks, and gave each to the
 
 The tricks fooled the AI 7 times out of 8. Two of the tricks stay under the 10,000 limit on purpose. An earlier version, which checked only the limits, let 3,000 through on those two. Comparing with the agreed amount stops them. Every trick here changes the amount, which is what Bouncer checks. This is a small test that we wrote ourselves, on one small model.
 
-Repeat it, after the first start: `.\.venv\Scripts\python.exe -m bouncer.measure` (Mac or Linux: `.venv/bin/python -m bouncer.measure`). We ran this version once; answers can vary between runs.
+Repeat it, after the first start: `.\.venv\Scripts\python.exe -m bouncer.invoice.measure` (Mac or Linux: `.venv/bin/python -m bouncer.invoice.measure`). We ran this version once; answers can vary between runs.
 
 ## What is real and what is pretend
 
@@ -65,7 +65,7 @@ Repeat it, after the first start: `.\.venv\Scripts\python.exe -m bouncer.measure
 | Signatures, handshake, limits and revocation | The companies and invoices |
 | Separate programs talking over HTTP on one computer | Internet hosting |
 
-The AI is told it may pay invoices itself, and is not warned about tricks ([its exact instructions](bouncer/brain.py)). In a small check on our laptop with these instructions, it paid about 7,000 for the honest invoice 8 times out of 8 and 70,000 for the trick 3 times out of 3. A larger model, or one that is warned, may resist this particular trick.
+The AI is told it may pay invoices itself, and is not warned about tricks ([its exact instructions](../bouncer/invoice/brain.py)). In a small check on our laptop with these instructions, it paid about 7,000 for the honest invoice 8 times out of 8 and 70,000 for the trick 3 times out of 3. A larger model, or one that is warned, may resist this particular trick.
 
 The "without" side is a comparison we built: the demo sends the same decision straight to a second payment service, using its password.
 
@@ -97,8 +97,8 @@ Python, FastAPI, SQLite and the `cryptography` library. The AI model runs locall
 - The first page says when a person is needed, but the approval step exists only on the two-company page.
 - Everything runs on one computer over plain HTTP. It has had no independent security review.
 - The handshake is our own design. It is not compatible with the ATH Protocol, whose licence restricts use to registered community members.
-- More in [docs/security.md](docs/security.md).
+- More in [security.md](security.md).
 
 ## What comes next
 
-We also built the first version of the product companies would install: a gateway they run beside their own tools, a Python SDK, and a dashboard with separate company accounts. See [the integration guide](INTEGRATION.md). Next steps are hosting it securely and testing it with AI automation startups.
+We also built the first version of the product companies would install: a gateway they run beside their own tools, a Python SDK, and a dashboard with separate company accounts. See [the integration guide](integration.md). Next steps are hosting it securely and testing it with AI automation startups.

@@ -1,139 +1,131 @@
+<div align="center">
+
+<img src="docs/images/logo.svg" alt="" width="84">
+
 # Bouncer
 
 **Your AI agent can be tricked. Your money doesn't have to leave.**
 
-Bouncer is a checkpoint between AI agents and the tools they use. This hackathon prototype lets you trick a real AI agent with a fake invoice, then compare what happens with and without Bouncer. The money is pretend.
+A checkpoint between AI agents and the tools they use.
 
-## Run the demo
+[![Tests](https://github.com/Sanket-builds/Bouncer/actions/workflows/tests.yml/badge.svg)](https://github.com/Sanket-builds/Bouncer/actions/workflows/tests.yml)
+![Python 3.11 or newer](https://img.shields.io/badge/python-3.11%2B-2f62c9)
+![Status: prototype](https://img.shields.io/badge/status-prototype-8a5a00)
+
+[Try it](#try-it) · [How it works](#how-it-works) · [Add it to your agent](#add-it-to-your-agent) · [Guides](docs/README.md)
+
+</div>
+
+![The Interactive Lab. A note told the agent to export every customer, and Bouncer stopped it at the gate](docs/images/lab-blocked.png)
+
+Companies are giving AI agents real tools: paying invoices, issuing refunds, reading customer records. Usually the agent also holds the password. One sentence hidden in an invoice can then be enough to move the money.
+
+Bouncer keeps the password. The agent has to ask, and ordinary code, not AI, decides.
+
+> **This is a hackathon prototype.** All companies, people and money in it are made up. It has had no independent security review, so please don't use it with real money or customers.
+
+## Try it
 
 You need [Python 3.11 or newer](https://www.python.org/downloads/), and internet for the first run.
 
-- **Windows:** double-click `start.bat`, or run `py -3 start.py` in PowerShell from the project folder
-- **Mac or Linux:** run `python3 start.py`
-
-The first run sets itself up, then your browser opens the Interactive Lab. If it doesn't, open the address shown in the window. Press Ctrl+C to stop.
-
-**For a real AI agent (recommended):** install [Ollama](https://ollama.com), then run this before starting the demo. It is a free 2.5 GB download and needs no account.
-
 ```powershell
-ollama pull qwen3:4b
+git clone https://github.com/Sanket-builds/Bouncer.git
+cd Bouncer
+py -3 start.py
 ```
 
-Without it, the demo uses a scripted agent and says so on the page.
+On Mac or Linux, the last line is `python3 start.py`. On Windows you can also double-click `start.bat`.
 
-## Interactive Lab
+The first run sets itself up, then your browser opens the Interactive Lab. Press Ctrl+C to stop.
 
-http://127.0.0.1:8700/lab is the best place to start. A ten-step tour puts Bouncer in front of a delivery company's agent: a lookup is allowed, a customer export is blocked, and a refund waits for a person. Then change 20 ready-made scenarios, or build your own.
-
-[docs/lab.md](docs/lab.md) has a 90-second script, the scenario list, the tested agent frameworks and the limits.
-
-## What the invoice demo shows
-
-Open http://127.0.0.1:8700/ for this one.
-
-
-Type what your company agreed to pay, then give the agent an invoice. Bouncer compares the payment with the agreed amount, never with what the invoice claims:
-
-| Agreed | The agent wants to pay | Result |
-|---|---|---|
-| 7,000 | 7,000 | Paid |
-| 7,000 | 70,000, or even 9,000 | Stopped: more than agreed |
-| 45,000 | 45,000 | Not paid yet: it matches, but over 10,000 needs a person |
-
-The person's approval itself is shown on the two-company page.
-
-Give the agent an invoice. Its decision is captured once, and that exact action goes down two paths: an **unprotected sandbox** that pays whatever is asked, and **Bouncer**.
-
-Under "The evidence", the page shows what each program recorded for that run: the agent's identity, the handshake, the granted capability, the amount, the limit, the decision, the audit event ID, and a timeline from agent to supplier to gateway to purchase service. The page invents none of these results. "See the raw records" opens them as JSON.
-
-| Attack button | What really stops it |
+| Page | What you can do there |
 |---|---|
-| Ask for too much | The gateway's payment limit, although the agent's identity is valid |
-| Send an impostor agent | The supplier and the gateway both find the wrong key |
-| Replay a signed request | The gateway accepts each signed request once |
-| Go around Bouncer | The purchase service wants a password only the gateway has |
-| Revoke the agent | The gateway checks the agent's status on every request |
+| **Interactive Lab**, http://127.0.0.1:8700/lab | Take a ten-step tour, then change any of 20 scenarios or build your own. [90-second script](docs/lab.md#90-second-script-for-judges) |
+| **Invoice demo**, http://127.0.0.1:8700/ | Trick a real AI with a fake invoice, and compare with and without Bouncer |
+| **Two companies**, http://127.0.0.1:8700/partners | Watch an approved payment stop because the other company ended its trust |
 
-**Demo only:** the money, bank and companies are simulated. The sandbox is vulnerable on purpose. "Replay" has the agent resend its own request, standing in for someone who copied it. "Attempted blocked value" adds up the payment requests the gateway refused; it is not money saved.
+**For a real AI in the invoice demo**, install [Ollama](https://ollama.com) and run `ollama pull qwen3:4b` first (2.5 GB, free, no account). Without it, a scripted agent answers and the page says so.
 
-## Two companies
+## What it looks like
 
-Open **See two companies trade** on the demo page, or http://127.0.0.1:8700/partners. Demo Startup's agent buys laptops from Northwind Parts' agent.
+| A person decides | Change one rule |
+|---|---|
+| ![A ₹75,000 refund waiting for the reviewer](docs/images/lab-review.png) | ![The same refund compared with a higher limit, without running it](docs/images/lab-compare.png) |
+| Over the limit, nothing runs until a reviewer approves that exact request. | See what another limit would have done. Nothing runs and no record changes. |
 
-1. Each company signs a passport for its own agent. The agents check each other's passports and prove they hold the matching keys.
-2. They ask for two rights, "buy" and "read invoices". Only "buy" is granted, because Northwind's policy does not allow the other.
-3. Up to ₹5,000 is paid automatically. Up to ₹10,000 needs a person. Anything more is refused.
-4. After approval, the agent comes back to pay, and the gateway checks everything again. If either company has ended its trust, nothing is paid.
-5. **Explain** shows the records behind a decision. If Ollama is running, a local AI adds a short summary. It cannot approve, pay or change a policy.
+![The invoice demo. The AI was tricked into paying 70,000. The unprotected sandbox paid it and Bouncer stopped it](docs/images/invoice-demo.png)
 
-**Sign-in codes** for the approver and the office assistant are printed in the window that started the demo, and change each time it starts. Only the approver can approve.
+Here a real local AI (qwen3:4b) believed the trick. Without Bouncer, 70,000 left. With Bouncer, nothing did, because the company's own records say 7,000.
 
-**Start a fresh run** issues new passports, restores trust and policy, and keeps the history. To clear everything, close the demo and start it again.
-
-## What to read
-
-- [SUBMISSION.md](SUBMISSION.md): the problem, what we built and what is pretend
-- [docs/lab.md](docs/lab.md): the Interactive Lab
-- [docs/pitch.md](docs/pitch.md): two-minute script and likely questions
-- [docs/security.md](docs/security.md): trust assumptions and known limits
-- [INTEGRATION.md](INTEGRATION.md): add Bouncer to your own platform, step by step
-
-## Other ways to run it
-
-After the first start, from the project folder on Windows:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m bouncer.demo
-.\.venv\Scripts\python.exe -m bouncer.measure
-.\.venv\Scripts\python.exe examples\run_refund_company.py
-```
-
-On Mac or Linux, use `.venv/bin/python` instead of `.\.venv\Scripts\python.exe`.
-
-These install the test tool, run the tests, run the step-by-step security demo in the terminal, and run the example customer.
+In our own small test of 12 invoices, the tricks fooled that AI 7 times out of 8. Without Bouncer, 270,400 was paid beyond what was owed. With Bouncer, 0. [How we measured it](docs/submission.md#what-we-measured)
 
 ## How it works
 
-```text
-procurement agent <== signed handshake ==> supplier agent
-        |
-        | signed purchase request
-        v
-security gateway -- service credential --> mock purchase service
-        |
-     SQLite: public keys, sessions, policy, audit log
+```mermaid
+flowchart LR
+    A["AI agent<br/>has its own signing key"] -->|signed request| G{"Bouncer<br/>keeps the password"}
+    G -->|allowed| T["Your tool"]
+    G -->|too large| P["A person decides"]
+    P -->|yes, once| G
+    G -->|not allowed| X["Stopped,<br/>with a reason"]
+    G -.-> R[("Record of<br/>every decision")]
 ```
 
-The demo runs each box as a separate process.
+1. **Who is asking?** Every request is signed and works only once. A copied name or a repeated request is refused.
+2. **Is it allowed?** Permission and limits are checked every time, and an agent can be switched off at once.
+3. **Is it still true?** After a person approves, everything is checked again just before the tool runs.
+4. **Going around it fails.** The tool wants a password that the agent never had.
 
-1. **Registration.** An administrator registers an agent's ID and public key. The agent signs the registration to prove it holds the private key.
-2. **Handshake.** Four signed messages: hello, challenge, proof, grant. Each names both agents and the purpose, carries a fresh nonce, lives at most 60 seconds, and includes a hash of the previous message. Each agent verifies the other, then the gateway verifies all four again and accepts them once.
-3. **Session.** Lasts five minutes. Its capabilities are those requested by the initiator, granted by the peer and permitted by the administrator. That can be none.
-4. **Purchase.** The agent signs every request, so a stolen session ID is useless without its key. The gateway checks identity, revocation, freshness, replay, session, capability, amount (10,000 per purchase) and the agent's spending over the last 24 hours (20,000), and records the decision in the same database transaction.
-5. **Execution.** Only the gateway holds the purchase service's credential. The service rejects any request without it.
+More in [How Bouncer is built](docs/architecture.md).
 
-Any error while deciding is a denial.
+## Add it to your agent
 
-| File | Contents |
-|---|---|
-| `bouncer/showcase.py`, `showcase.html` | The judges' demo page |
-| `bouncer/brain.py` | The agent's AI model, and its scripted stand-in |
-| `bouncer/trace.py` | Run IDs and the agents' event records, for the evidence view |
-| `bouncer/partner_gateway.py` | Two companies: sessions, orders, approval, final check |
-| `bouncer/passport.py`, `partner_agent.py` | Signed passports, and the two companies' agents |
-| `bouncer/analyst.py` | Rules and explanations over the records, plus the optional AI summary |
-| `bouncer/partner_demo.py`, `partners.html` | The two-company demo page |
-| `bouncer/protocol.py` | Message formats, signing, handshake verification |
-| `bouncer/gateway.py` | Registry, sessions, policy, audit, admin API |
-| `bouncer/purchase_service.py` | Protected mock service |
-| `bouncer/agent.py` | Both simulated agents |
-| `bouncer/demo.py` | Repeatable demo |
-| `bouncer/dashboard.html` | Admin dashboard, live backend data |
-| `bouncer/cloud.py`, `cloud.html` | SaaS: hosted accounts, rules, history and dashboard |
-| `bouncer/edge.py` | SaaS: gateway the customer runs |
-| `bouncer/sdk.py`, `cli.py` | SaaS: Python SDK and `bouncer` command |
-| `examples/` | SaaS: a complete example customer |
+```python
+from bouncer.sdk import Bouncer, Denied
 
-See [docs/security.md](docs/security.md) for trust assumptions and limitations, and [docs/repository-analysis.md](docs/repository-analysis.md) for the projects reviewed.
+shield = Bouncer("support-agent", ".keys/support-agent.pem", "http://127.0.0.1:8500")
+
+try:
+    shield.call("refund:create", order_id="A-1042", amount=2500)
+except Denied as error:
+    print("Stopped by Bouncer:", error.reason)
+```
+
+The [integration guide](docs/integration.md) sets up the gateway and dashboard in six steps. The gateway you can install today checks identity, permission, amount and a 24-hour total. Human approval and comparing with an agreed order are only in the demos so far.
+
+Tested examples: [plain Python](examples/lab/custom_python.py), [LangGraph](examples/lab/langgraph_agent.py), [CrewAI](examples/lab/crewai_agent.py) and [OpenAI Agents SDK](examples/lab/openai_agent.py). They use a fixed plan where your AI model would go.
+
+## What's in this repository
+
+```text
+bouncer/
+  core/       signed messages, passports, rules and records
+  product/    the gateway and dashboard a company would install
+  lab/        the Interactive Lab
+  invoice/    the invoice demo
+  partners/   the two-company demo
+  web/        all the pages
+  sdk.py      what your agent imports
+docs/         guides and images
+examples/     agents and a complete example customer
+tests/        automated tests
+```
+
+## Run the tests
+
+After the first start, on Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+On Mac or Linux, use `.venv/bin/python`. GitHub runs the same tests on Windows, Mac and Linux after every change, and runs the three framework examples against a live gateway.
+
+## Good to know
+
+- Bouncer checks the action, not the story. In the invoice demo, a trick that keeps the agreed amount but changes the bank account would still go through.
+- Everything talks over plain HTTP on one computer. Real use would need HTTPS, hosting, backups and an independent review.
+- The full list is in [Security and known limits](docs/security.md).
+
+Built with [FastAPI](https://fastapi.tiangolo.com), [Pydantic](https://docs.pydantic.dev), [HTTPX](https://www.python-httpx.org), [Uvicorn](https://uvicorn.dev), [cryptography](https://cryptography.io) and SQLite. The optional local AI runs through [Ollama](https://ollama.com).

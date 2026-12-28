@@ -19,8 +19,8 @@ from fastapi import Body, FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError
 
-from . import protocol as p
-from .store import Database
+from ..core import protocol as p
+from ..core.store import Database
 
 SYNC_EVERY = 2  # seconds; a revocation normally lands within this
 MAX_RULES_AGE = 30  # without contact for this long, everything is denied

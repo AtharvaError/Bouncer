@@ -14,8 +14,8 @@ from typing import Annotated, Any
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
 
-from . import protocol as p
-from .store import Database
+from ..core import protocol as p
+from ..core.store import Database
 
 T = lambda label, kind="text", **more: {"label": label, "type": kind, **more}
 SHIPMENT, AMOUNT = T("Shipment"), T("Amount", "money")

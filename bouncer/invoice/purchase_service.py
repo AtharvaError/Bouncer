@@ -7,9 +7,9 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import Field
 
+from ..core.protocol import AgentId, Nonce, Strict
+from ..core.trace import RUN, tag_run
 from .gateway import require_secret
-from .protocol import AgentId, Nonce, Strict
-from .trace import RUN, tag_run
 
 
 class Order(Strict):

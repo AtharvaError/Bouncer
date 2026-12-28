@@ -7,8 +7,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import Body, Depends, FastAPI
 from fastapi.responses import JSONResponse
 
-from . import protocol as p
-from .trace import Trace, tag_run
+from ..core import protocol as p
+from ..core.trace import Trace, tag_run
 
 MAX_PENDING = 1000
 

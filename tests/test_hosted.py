@@ -6,7 +6,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from bouncer import brain, hosted, showcase
+from bouncer import hosted, showcase
+from bouncer.invoice import brain
 
 A, B, C = ("a" * 43, "b" * 43, "c" * 43)
 

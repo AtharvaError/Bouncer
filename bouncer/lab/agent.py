@@ -11,8 +11,8 @@ from pathlib import Path
 import httpx
 from fastapi import Body, FastAPI, HTTPException
 
-from .lab import Refused
-from .sdk import Bouncer, new_agent
+from ..sdk import Bouncer, new_agent
+from .engine import Refused
 
 
 class AgentBox:

@@ -10,10 +10,15 @@ import sys
 import httpx
 import uvicorn
 
-from . import agent, gateway, lab, lab_agent, lab_tools, partner_agent, partner_gateway, purchase_service
-from .protocol import PURCHASE
-from .store import Store
-from .trace import send_run
+from .core.protocol import PURCHASE
+from .core.store import Store
+from .core.trace import send_run
+from .invoice import agent, gateway, purchase_service
+from .lab import agent as lab_agent
+from .lab import engine as lab
+from .lab import tools as lab_tools
+from .partners import agent as partner_agent
+from .partners import gateway as partner_gateway
 
 
 def env(name: str) -> str:
@@ -68,4 +73,5 @@ def build(role: str, env=env):
 
 if __name__ == "__main__":
     app = build(sys.argv[1] if len(sys.argv) > 1 else "")
-    uvicorn.run(app, host="127.0.0.1", port=int(env("PORT")), log_level="warning")
+    uvicorn.run(app, host="127.0.0.1", port=int(env("PORT")), log_level="warning",
+                headers=[("X-Start", os.environ.get("BOUNCER_START", ""))])

@@ -20,9 +20,11 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from . import lab_demo, partner_demo, serve, showcase
-from .trace import send_run
-from .ui import page
+from . import serve, showcase
+from .core.trace import send_run
+from .lab import demo as lab_demo
+from .partners import demo as partner_demo
+from .web import page
 
 COOKIE = "bouncer_visitor"
 MAX_VISITORS = int(os.environ.get("BOUNCER_VISITORS", "15"))
@@ -34,7 +36,7 @@ OPENING = threading.Lock()  # one at a time: on a small server, all at once is s
 
 
 class ThreadStack:
-    """Same job as demo.Stack, with threads in place of processes."""
+    """Same job as stack.Stack, with threads in place of processes."""
 
     def __init__(self):
         self.running: list[tuple[uvicorn.Server, threading.Thread, httpx.Client]] = []

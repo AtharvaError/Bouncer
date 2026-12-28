@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "bouncer"
 version = "0.1.0"
 description = "Per-action permissions for AI agents (prototype)"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "cryptography>=46,<47",
@@ -15,11 +16,28 @@ dependencies = [
     "uvicorn>=0.54,<1",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.1,<9"]
+
+[project.urls]
+Repository = "https://github.com/Sanket-builds/Bouncer"
+
 [project.scripts]
 bouncer = "bouncer.cli:main"
 
-[tool.setuptools]
-packages = ["bouncer"]
+[tool.setuptools.packages.find]
+include = ["bouncer*"]
 
 [tool.setuptools.package-data]
-bouncer = ["*.html", "*.css", "*.js"]
+"bouncer.web" = ["*.html", "*.css", "*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 115
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E731"]

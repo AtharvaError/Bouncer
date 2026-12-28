@@ -11,8 +11,8 @@ from typing import Annotated, Literal
 import httpx
 from pydantic import Field, ValidationError
 
-from . import brain
-from .protocol import Strict
+from ..core.protocol import Strict
+from ..invoice import brain
 
 RELATED_WINDOW = 15 * 60  # how far back an explanation looks
 PATTERN_WINDOW = 5 * 60

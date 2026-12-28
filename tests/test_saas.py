@@ -10,9 +10,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
-from bouncer import cloud, edge, protocol as p
+from bouncer.core import protocol as p
+from bouncer.product import cloud, edge
 from bouncer.sdk import Bouncer, Denied, ToolFailed, new_agent
-from bouncer.ui import page
+from bouncer.web import page
 
 TOOL_KEY, PASSWORD = "tool-secret-" + "k" * 30, "a long enough password"
 URL, REFUND = "http://gateway.test", "refund:create"

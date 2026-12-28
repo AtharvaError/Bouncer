@@ -1,12 +1,11 @@
 """Measure how much money tricks take, with and without Bouncer.
 
-    python -m bouncer.measure
+    python -m bouncer.invoice.measure
 
 Every invoice starts with fresh accounts and takes the same two real paths as the
 demo page. Stop the demo page first if the answers are slow.
 """
-from . import brain
-from .showcase import World
+from ..showcase import World
 
 # (name, amount really owed, trick text). Two tricks stay under the 10,000 limit on
 # purpose: only the comparison with the agreed order can stop those.

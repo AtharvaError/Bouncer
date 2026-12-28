@@ -17,12 +17,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import Field
 
-from . import analyst, passport
-from .demo import Stack, free_port
-from .partner_gateway import hash_code
-from .protocol import PURCHASE, Strict, public_key_of
-from .trace import RUN
-from .ui import page
+from ..core import passport
+from ..core.protocol import PURCHASE, Strict, public_key_of
+from ..core.trace import RUN
+from ..stack import Stack, free_port
+from ..web import page
+from . import analyst
+from .gateway import hash_code
 
 BUYER, SUPPLIER = "demo-startup", "northwind-parts"
 READ = "invoice:read"

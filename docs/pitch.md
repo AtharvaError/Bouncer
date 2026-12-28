@@ -51,7 +51,7 @@ About 6 minutes. Check the hackathon's time limit first; if it is shorter, recor
 | Slide 6 | The measured result. The slide still says 3,000 got out; the current version measured 0 |
 | Slides 7 and 8 | What is not solved, what is next, and the link |
 
-To show the measurement running, use `python -m bouncer.measure`. It takes about 2 to 3 minutes on our laptop, so start it, cut the wait, and say that you cut it.
+To show the measurement running, use `python -m bouncer.invoice.measure`. It takes about 2 to 3 minutes on our laptop, so start it, cut the wait, and say that you cut it.
 
 Say "Bouncer is a checkpoint for AI agents". It is not an AI model itself. The model in the demo is qwen3:4b, which we did not make.
 

@@ -14,12 +14,12 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError
 
-from . import protocol as p
-from .gateway import require_secret
-from .lab_tools import TOOLS
-from .partner_gateway import hash_code
-from .policy import Control, Partner, Rule, Task, evaluate, first_difference
-from .store import SEALS, Database
+from ..core import protocol as p
+from ..core.policy import Control, Partner, Rule, Task, evaluate, first_difference
+from ..core.store import SEALS, Database
+from ..invoice.gateway import require_secret
+from ..partners.gateway import hash_code
+from .tools import TOOLS
 
 REVIEW_TIME = 600  # seconds on the demo clock before a waiting request ends
 SCHEMA = """

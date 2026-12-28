@@ -1,12 +1,12 @@
 """The two companies' agents. They know each other only through signed passports."""
-from typing import Annotated, Any
+from typing import Annotated
 
 import httpx
 from fastapi import Body
 
-from . import passport as pp
-from . import protocol as p
-from .agent import Agent, _base_app, responder_app
+from ..core import passport as pp
+from ..core import protocol as p
+from ..invoice.agent import Agent, _base_app, responder_app
 
 
 class PartnerAgent(Agent):

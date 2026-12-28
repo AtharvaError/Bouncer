@@ -20,4 +20,4 @@ Reviewed on 28 December 2026 from shallow clones. This was a time-limited look a
 - Bouncer does **not** implement and is not compatible with ATH, A2A, AIP or the Handshake Protocol. Do not claim otherwise when presenting.
 - If the hackathon requires ATH itself, join the ATH community or get written permission first.
 - If MIT or Apache 2.0 code is added later, keep its copyright and licence notices.
-- The sealed records in `bouncer/store.py` use a hash chain, a long-established public technique. They were written from scratch for Bouncer, to close a gap listed in our own security notes, and use no ATH code, schema or text.
+- The sealed records in `bouncer/core/store.py` use a hash chain, a long-established public technique. They were written from scratch for Bouncer, to close a gap listed in our own security notes, and use no ATH code, schema or text.

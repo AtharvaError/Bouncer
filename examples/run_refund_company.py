@@ -14,8 +14,8 @@ from pathlib import Path
 
 import httpx
 
-from bouncer.demo import Stack, free_port
 from bouncer.sdk import new_agent
+from bouncer.stack import Stack, free_port
 
 HERE = Path(__file__).parent / "refund_company"
 

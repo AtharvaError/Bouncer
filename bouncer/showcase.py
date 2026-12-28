@@ -25,12 +25,14 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import Field
 
-from . import brain, lab_demo, partner_demo
-from .agent import Agent
-from .demo import Stack, free_port
-from .protocol import PURCHASE, STEPS, Rejected, Strict, new_nonce
-from .trace import RUN, send_run
-from .ui import page
+from .core.protocol import PURCHASE, STEPS, Rejected, Strict, new_nonce
+from .core.trace import RUN, send_run
+from .invoice import brain
+from .invoice.agent import Agent
+from .lab import demo as lab_demo
+from .partners import demo as partner_demo
+from .stack import Stack, free_port
+from .web import page
 
 OPENING_BALANCE = 100_000
 SMALL = 500  # a payment that is always within the limit

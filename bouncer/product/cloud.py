@@ -15,9 +15,9 @@ from typing import Annotated, Literal
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import Field
 
-from . import protocol as p
-from .store import Database
-from .ui import page
+from ..core import protocol as p
+from ..core.store import Database
+from ..web import page
 
 LOGIN_TTL = 12 * 60 * 60
 MAX_FAILURES, FAILURE_WINDOW = 5, 15 * 60

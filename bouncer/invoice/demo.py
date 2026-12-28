@@ -1,66 +1,17 @@
 """Repeatable demo: starts four local processes and runs the whole scenario.
 
-    python -m bouncer.demo            run once and exit (non-zero on a surprise)
-    python -m bouncer.demo --pause    wait for Enter before each step
-    python -m bouncer.demo --serve    keep the dashboard open afterwards
+    python -m bouncer.invoice.demo            run once and exit (non-zero on a surprise)
+    python -m bouncer.invoice.demo --pause    wait for Enter before each step
+    python -m bouncer.invoice.demo --serve    keep the dashboard open afterwards
 """
 import argparse
-import os
 import secrets
-import socket
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-import httpx
-
-from .trace import send_run
-
-ROOT = Path(__file__).resolve().parent.parent
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-class Stack:
-    """Each child receives only the settings it needs."""
-
-    def __init__(self):
-        self.children: list[subprocess.Popen] = []
-
-    def start(self, role: str, port: int, **settings) -> httpx.Client:
-        environment = {k: v for k, v in os.environ.items()
-                       if not k.upper().startswith("BOUNCER_")}
-        environment |= {f"BOUNCER_{k}": str(v) for k, v in settings.items()}
-        environment["BOUNCER_PORT"] = str(port)
-        return self.run(["-m", "bouncer.serve", role], port, environment)
-
-    def run(self, command: list[str], port: int, environment: dict) -> httpx.Client:
-        child = subprocess.Popen([sys.executable, *command], cwd=ROOT, env=environment)
-        self.children.append(child)
-        client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=15, trust_env=False,
-                              event_hooks={"request": [send_run]})
-        for _ in range(150):
-            if child.poll() is not None:
-                break
-            try:
-                if client.get("/health").status_code == 200 and child.poll() is None:
-                    return client
-            except httpx.TransportError:
-                pass
-            time.sleep(0.1)
-        raise SystemExit(f"{command[-1]} did not start on port {port} (is the port in use?)")
-
-    def stop(self):
-        for child in self.children:
-            child.terminate()
-        for child in self.children:
-            child.wait(10)
+from ..stack import Stack, free_port
 
 
 def main() -> int:

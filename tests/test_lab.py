@@ -8,11 +8,11 @@ import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from bouncer import policy
-from bouncer import protocol as p
-from bouncer.lab import Change, Refused
-from bouncer.lab_demo import EXAMPLES, Do, Lab, ReviewBody, has
-from bouncer.lab_scenarios import PRESETS, TOUR, TOUR_PARTS, Scenario
+from bouncer.core import policy
+from bouncer.core import protocol as p
+from bouncer.lab.demo import EXAMPLES, Do, Lab, ReviewBody, has
+from bouncer.lab.engine import Change, Refused
+from bouncer.lab.scenarios import PRESETS, TOUR, TOUR_PARTS, Scenario
 
 BOTH = pytest.mark.parametrize("source", ["simulated", "live"])
 RUPEE = 100
@@ -403,7 +403,7 @@ def test_the_page_api(lab):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from bouncer import lab_demo
+    from bouncer.lab import demo as lab_demo
     from bouncer.showcase import OURS
     app = FastAPI()
     app.include_router(lab_demo.router(lab, OURS))
@@ -436,7 +436,7 @@ def test_integration_example(lab, name):
 
 
 def test_offline_gateway_is_reported():
-    code = ("from bouncer.lab_demo import *\nlab=Lab()\nlab.stack.children[1].kill()\n"
+    code = ("from bouncer.lab.demo import *\nlab=Lab()\nlab.stack.children[1].kill()\n"
             "try: lab.start('live', PRESETS['acme-delay'])\nexcept Refused as e: print(e.reason)\n"
             "print(len(lab.view(lab.start('simulated', PRESETS['acme-delay']))['requests']))\nlab.stop()")
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
