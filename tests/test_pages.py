@@ -17,6 +17,11 @@ def test_page_is_whole(path):
     assert "PRIVATE KEY" not in text
 
 
+@pytest.mark.parametrize("path", PLACES)
+def test_each_place_has_a_guide(path):
+    assert f"'{path}':['" in web.page(web.PAGES[path]).body.decode()
+
+
 def test_each_place_has_its_own_main_object():
     pages = {path: web.page(web.PAGES[path]).body.decode() for path in PLACES}
     for path, text in pages.items():

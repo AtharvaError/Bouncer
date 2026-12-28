@@ -6,7 +6,7 @@ Both start together with the [rest of the demo site](lab.md) when you run `start
 
 Open http://127.0.0.1:8700/.
 
-Type what your company agreed to pay, then give the agent an invoice. Bouncer compares the payment with the agreed amount, never with what the invoice claims:
+Type what your company agreed to pay (the invoice total follows it), then give the agent the invoice. **Refill both accounts** starts again, and **Guide** at the top explains each page. Bouncer compares the payment with the agreed amount, never with what the invoice claims:
 
 | Agreed | The agent wants to pay | Result |
 |---|---|---|

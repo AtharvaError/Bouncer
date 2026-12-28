@@ -30,6 +30,8 @@ label input,label select,label textarea{font-size:16px;color:var(--ink)}
 .brand svg{width:28px;fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round}.brand .arm{stroke:var(--red);transform-origin:6px 13px;transition:transform .3s var(--out)}@media(hover:hover){.brand:hover .arm{transform:rotate(-22deg)}}
 #nav{display:flex;gap:2px;flex:1}#nav a{display:flex;align-items:center;min-height:58px;padding:2px 11px 0;text-decoration:none;font-size:15px;border-bottom:3px solid transparent;color:var(--soft)}#nav a[aria-current]{color:var(--ink);font-weight:600;border-color:var(--ink)}@media(hover:hover){#nav a:hover{color:var(--ink)}}
 #more{display:none}
+.steps{list-style:decimal;padding-left:24px;display:grid;gap:8px}
+#guide{font-size:14px;min-height:34px;padding:0 13px}
 #env{font-size:14px;min-height:34px;padding:0 11px;box-shadow:none;border-color:var(--line);white-space:nowrap}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}.dot.off{background:var(--red);border-radius:2px}.dot.sim{background:var(--purple)}
 /* small shared pieces */
@@ -60,7 +62,7 @@ dialog{border:0;color:inherit;background:var(--paper);padding:0}dialog::backdrop
 dialog .pop{position:fixed}
 @media(max-width:1180px){#nav a{padding-inline:8px;font-size:14.5px}.top{gap:4px 12px}}
 @media(max-width:940px){
-.top{padding:0 12px;flex-wrap:wrap}.brand{flex:1}#more{display:inline-flex;min-height:44px}#nav{display:none;order:9;flex:1 0 100%;flex-direction:column;padding-bottom:8px}#nav.open{display:flex}#nav a{min-height:44px;font-size:16px;border-bottom:0;border-left:3px solid transparent}
-button,.button,input,select{min-height:44px}.segment button{min-height:44px}#env{min-height:44px;font-size:13px;line-height:16px;padding:0 9px;white-space:normal;max-width:116px;text-align:left}.two{grid-template-columns:minmax(0,1fr)}
+.top{padding:0 12px;flex-wrap:wrap;gap:4px 8px}.brand{flex:1}#more{display:inline-flex;min-height:44px;font-size:0;gap:0;padding:0 11px}#nav{display:none;order:9;flex:1 0 100%;flex-direction:column;padding-bottom:8px}#nav.open{display:flex}#nav a{min-height:44px;font-size:16px;border-bottom:0;border-left:3px solid transparent}
+button,.button,input,select{min-height:44px}#guide{min-height:44px;padding:0 10px}.segment button{min-height:44px}#env{min-height:44px;font-size:13px;line-height:16px;padding:0 9px;white-space:normal;max-width:116px;text-align:left}.two{grid-template-columns:minmax(0,1fr)}
 .checks thead{display:none}.checks tr{display:grid;padding:8px 0;border-top:1px solid var(--line)}.checks tr.bad,.checks tr.ask{padding:8px 10px}.checks td,.checks tr.bad td:first-child{border:0;padding:1px 0}.checks td[data-t]::before{content:attr(data-t) ": ";color:var(--soft)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,*::backdrop{transition-duration:.01ms!important;animation:none!important}html{scroll-behavior:auto}}
