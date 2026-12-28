@@ -42,7 +42,7 @@ case'task_authorized':return['green',`${e.actor} opened task ${e.task_id} for ${
 // --- the server ---------------------------------------------------------------------------------
 async function api(path,body,root='/api/lab'){let r;try{r=await fetch(root+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Bouncer':'1'},body:JSON.stringify(body)})}catch{throw Object.assign(new Error('The demo is not answering. Check that its window is still open.'),{off:true,reason:'gateway_unavailable'})}
 const j=await r.json().catch(()=>({}));if(r.ok)return j;const d=j.detail,reason=d?.reason||(typeof d==='string'?d:'');
-if(r.status===410)throw new Error('This demo closed because nobody used it for a while. Reload the page.');if(r.status===503&&reason==='demo_unavailable')throw new Error('Every online demo is in use. Try again in a few minutes.');if(r.status===413)throw new Error('This scenario is too large to send.');
+if(r.status===410)throw new Error('Your copy of the demo was closed. Reload the page to open a new one.');if(r.status===503&&reason==='demo_unavailable')throw new Error('Every online demo is in use. Try again in a few minutes.');if(r.status===413)throw new Error('This scenario is too large to send.');
 throw Object.assign(new Error(reason==='invalid_scenario'?`Check “${d.where}”: ${d.problem}`:PROBLEM[reason]||plain(reason||'Something went wrong')),{off:reason==='gateway_unavailable',reason})}
 async function load(){D=await api('/state');setEnv();if(!D.online)setInterval(poll,15000);return D} // online, polling would keep an unused copy open
 let gatewayUp=true;

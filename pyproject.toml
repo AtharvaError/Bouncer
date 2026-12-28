@@ -31,6 +31,9 @@ include = ["bouncer*"]
 [tool.setuptools.package-data]
 "bouncer.web" = ["*.html", "*.css", "*.js"]
 
+[tool.vercel]
+entrypoint = "bouncer.hosted:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
