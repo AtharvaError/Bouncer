@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentShield</title>
+<style>
+/*ui.css*/
+.who{display:flex;gap:16px;align-items:center}.link{border:0;background:none;padding:0 4px;text-decoration:underline;text-underline-offset:3px}
+textarea{font:13px/18px Consolas,monospace;color:inherit;width:100%;padding:8px 12px;border:1px solid #858d90;border-radius:8px;resize:vertical}
+code{font:13px/20px Consolas,monospace;background:var(--bg);border-radius:4px;padding:2px 6px;overflow-wrap:anywhere}
+.stack{display:grid;gap:12px;margin-top:12px}.side form p{margin:0}select{width:100%}.tools select{width:auto}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+#steps{margin-bottom:24px}#steps li{padding:12px 0;border-top:1px solid var(--line)}#steps b{font-weight:600}#steps .finished b{color:var(--ok)}
+.rule{padding:4px 0}.agent .rule span{overflow-wrap:anywhere}
+#secret{border:1px solid var(--gate);border-radius:8px;padding:12px;margin-top:12px;display:grid;gap:8px}
+</style></head><body>
+<header class="bar"><h1>AgentShield</h1><p class="who" id="who" hidden><span class="muted small" id="account"></span><button class="link" id="logout">Sign out</button></p></header>
+<section id="login" class="panel"><h2 id="login-title">Sign in</h2><form><label id="company-field" hidden>Company<input id="company" autocomplete="organization" maxlength="80"></label><label>Email<input type="email" id="email" autocomplete="username" required></label><label>Password<input type="password" id="password" autocomplete="current-password" required></label><button class="main" id="enter">Sign in</button></form><p id="status" class="stop" role="alert"></p><button class="link" id="switch">Create a company account</button></section>
+<main hidden>
+<p id="problem" class="stop" role="alert" hidden></p>
+<section class="panel" aria-labelledby="sum"><ol id="steps"></ol>
+<div class="top"><div><h2 class="sum" id="sum"></h2><p class="muted" id="detail"></p></div><div class="tools"><select id="filter" aria-label="Decisions to show"><option value="">All decisions</option><option value="DENY">Stopped only</option><option value="ALLOW">Allowed only</option></select><button id="export">Export JSON</button></div></div>
+<div class="log"><div class="row heads" aria-hidden="true"><span class="when">Time</span><span>Agent</span><span class="amount">Amount</span><span class="route"><span>Agent</span><span>Gateway</span><span>Tool</span></span><span class="outcome">Outcome</span></div><ol id="log"></ol></div></section>
+<aside class="panel side">
+<section><h2>Your gateway</h2><p id="gateway"></p><div id="secret" hidden><b>Copy this key now. It is shown once.</b><code id="key"></code><span class="small muted">Set it as AGENTSHIELD_GATEWAY_KEY where the gateway runs, then start:</span><code>agentshield gateway gateway.toml</code><button id="copied">I have saved it</button></div><p class="stack"><button id="new-key">Create gateway key</button></p></section>
+<section><h2>Agents</h2><ul id="agents"></ul></section>
+<section><h2>Add an agent</h2><form id="agent-form" class="stack"><p class="muted small">On the computer that runs the agent:</p><code>agentshield new-agent support-agent</code><label>Agent code it prints<textarea id="agent-code" rows="3" required spellcheck="false"></textarea></label><button>Add agent</button></form></section>
+<section><h2>Allow an action</h2><form id="rule" class="stack"><label>Agent<select id="rule-agent" required></select></label><label>Action, as named in gateway.toml<input id="rule-action" placeholder="refund:create" pattern="[a-z][a-z0-9_]*:[a-z][a-z0-9_]*" title="Two lowercase words joined by a colon, like refund:create" required></label><div class="pair"><label>Limit each time<input type="number" id="rule-max" min="0" step="1"></label><label>Limit in 24 hours<input type="number" id="rule-daily" min="0" step="1"></label></div><button class="main">Save permission</button><p class="muted small">Leave a limit empty for no limit. Anything not listed is stopped.</p></form></section>
+<section><h2>Recent changes</h2><ul id="changes" class="stack small"></ul></section></aside>
+</main>
+<script>
+/*ui.js*/
+const main=document.querySelector('main'),seen=new Set();let rows=[],timer,creating=false;
+const REASONS={no_permission:'This action is not permitted',amount_exceeds_limit:'Over the limit for one action',daily_limit_exceeded:'Over the 24-hour limit',agent_revoked:'Agent is revoked',invalid_signature:'Signature does not match',replayed:'Request already used',unknown_agent:'Agent is not registered',rules_out_of_date:'Gateway lost contact with AgentShield',action_not_configured:'Action missing from gateway.toml',amount_not_configured:'Limit set, but gateway.toml names no amount field',unexpected_field:'Request contained an unlisted field'};
+const RESULTS={done:['ok','Allowed','Tool completed it'],refused:['','Allowed, then refused by the tool','Not counted toward limits'],unknown:['','Allowed, outcome unknown','Counted toward limits'],pending:['','Allowed','Waiting for the tool']};
+async function api(path,method='GET',body){let r;try{r=await fetch('/api/'+path,{method,headers:{'X-AgentShield':'1','Content-Type':'application/json'},body:body&&JSON.stringify(body)})}catch{throw new Error('AgentShield is not responding.')}
+const data=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(typeof data.detail==='string'?data.detail+'.':r.status===422?'Check the values and try again.':'Something went wrong ('+r.status+').');e.status=r.status;throw e}return data}
+function decision(x){const[route,title,why]=x.decision==='DENY'?['stop half','Stopped at the gateway',REASONS[x.reason]??words(x.reason)]:RESULTS[x.result],fresh=seen.size&&!seen.has(x.decision_id),d=new Date(x.at*1000),today=d.toDateString()===new Date().toDateString();
+return el('li','row'+(fresh?' new':''),el('span','',el('b','',x.agent_id??'Unknown caller'),el('span','muted small',(x.action??'Unreadable request')+(x.agent_id&&!x.verified?', identity not proven':''))),el('span','amount',units(x.amount)),el('span','route',el('i',route)),el('span','outcome',el('b',route.includes('stop')?'stop':route,title),el('span','muted small',why)),el('span','when muted small',today?d.toLocaleTimeString():d.toLocaleDateString()))}
+function button(cls,text,label,run){const b=el('button',cls,text);b.setAttribute('aria-label',label);b.onclick=run;return b}
+const limits=r=>[r.max_amount==null?'':'up to '+units(r.max_amount)+' each',r.daily_max==null?'':units(r.daily_max)+' in 24 hours'].filter(Boolean).join(', ')||'no limit';
+function agent(x){const on=x.status==='active',item=el('li','agent',el('div','',el('b','',x.agent_id),on?button('risk','Revoke','Revoke '+x.agent_id,()=>{if(confirm('Revoke '+x.agent_id+'? This cannot be undone.'))act(()=>api('agents/'+encodeURIComponent(x.agent_id)+'/revoke','POST'))}):el('b','stop','Revoked')));
+if(on)x.rules.forEach(r=>item.append(el('div','rule small',el('span','',r.action+', '+limits(r)),button('link','Remove','Remove '+r.action+' from '+x.agent_id,()=>act(()=>api('rules?'+new URLSearchParams({agent_id:x.agent_id,action:r.action}),'DELETE'))))));
+if(on&&!x.rules.length)item.append(el('p','muted small','May not do anything yet'));return item}
+async function refresh(){const f=$('filter').value,o=await api('overview'+(f?'?decision='+f:''));if(f!==$('filter').value)return;rows=o.decisions;
+const yes=o.counts.ALLOW??0,no=o.counts.DENY??0,all=yes+no,g=o.gateway,quiet=g.seen==null?null:o.now-g.seen,live=quiet!=null&&quiet<15;
+$('account').textContent=o.company+', '+o.email;
+$('sum').textContent=all?no+' of '+all+' action'+(all===1?'':'s')+' stopped':'No agent actions yet';$('detail').textContent=all?units(yes)+' allowed through to your tools':'They appear here as soon as an agent calls the gateway';
+const steps=[[g.seen!=null,'Connect your gateway','It runs beside your tools and keeps their passwords'],[o.agents.length>0,'Add an agent','It gets its own key, which stays on its computer'],[o.rules.length>0,'Allow an action','Until then the agent can do nothing']];
+$('steps').hidden=steps.every(s=>s[0]);draw('steps',steps,s=>el('li',s[0]?'finished':'',el('b','',s[1]+(s[0]?' (done)':'')),el('p','muted small',s[2])));
+draw('log',o.decisions,decision,'Nothing to show');if(!f){seen.add('');o.decisions.forEach(x=>seen.add(x.decision_id))}
+draw('agents',o.agents.map(a=>({...a,rules:o.rules.filter(r=>r.agent_id===a.agent_id)})),agent,'None yet');
+const chosen=$('rule-agent').value;draw('rule-agent',o.agents.filter(a=>a.status==='active').map(a=>a.agent_id),a=>{const p=el('option','',a);p.value=a;return p});if(chosen&&[...$('rule-agent').options].some(p=>p.value===chosen))$('rule-agent').value=chosen;
+draw('changes',o.changes,c=>el('li','',c.change,el('p','muted small',c.email+', '+new Date(c.at*1000).toLocaleString())),'None yet');
+$('gateway').textContent=live?'Connected':g.seen!=null?'Not connected since '+new Date(g.seen*1000).toLocaleString():g.has_key?'Waiting for its first contact':'Not set up';$('gateway').className=live?'ok':g.seen!=null?'stop':'muted';$('new-key').textContent=g.has_key?'Replace gateway key':'Create gateway key'}
+function signedOut(){clearInterval(timer);main.hidden=$('who').hidden=true;$('login').hidden=false;$('key').textContent='';$('secret').hidden=true;for(const k in drawn)delete drawn[k];seen.clear()}
+async function act(work){try{await work?.();await refresh();$('problem').hidden=true;return true}catch(e){if(e.status===401){signedOut();$('status').textContent=e.message}else{$('problem').textContent=e.message;$('problem').hidden=false;$('problem').scrollIntoView({block:'nearest'})}return false}}
+async function open(){await refresh();$('status').textContent='';$('login').hidden=true;main.hidden=$('who').hidden=false;clearInterval(timer);timer=setInterval(()=>refresh().then(()=>{},e=>act(()=>{throw e})),2000)}
+$('switch').onclick=()=>{creating=!creating;$('company-field').hidden=!creating;$('company').required=creating;$('password').minLength=creating?12:0;$('password').autocomplete=creating?'new-password':'current-password';$('login-title').textContent=creating?'Create a company account':'Sign in';$('enter').textContent=creating?'Create account':'Sign in';$('switch').textContent=creating?'I already have an account':'Create a company account';$('status').textContent=''};
+$('login').querySelector('form').onsubmit=async e=>{e.preventDefault();const body={email:$('email').value,password:$('password').value};if(creating)body.company=$('company').value;try{await api(creating?'signup':'login','POST',body);$('password').value='';await open()}catch(x){$('status').textContent=x.message}};
+$('logout').onclick=async()=>{if(await act(()=>api('logout','POST')).catch(()=>false)===false)$('status').textContent='Signed out'};
+$('new-key').onclick=()=>{if($('new-key').textContent.startsWith('Replace')&&!confirm('Replace the key? The current gateway stops working until it has the new one.'))return;act(async()=>{$('key').textContent=(await api('gateway-key','POST')).key;$('secret').hidden=false})};
+$('copied').onclick=()=>{$('key').textContent='';$('secret').hidden=true};
+$('agent-form').onsubmit=async e=>{e.preventDefault();if(await act(()=>api('agents','POST',{code:$('agent-code').value})))$('agent-code').value=''};
+const limit=id=>$(id).value===''?null:Number($(id).value);
+$('rule').onsubmit=async e=>{e.preventDefault();if(await act(()=>api('rules','PUT',{agent_id:$('rule-agent').value,action:$('rule-action').value,max_amount:limit('rule-max'),daily_max:limit('rule-daily')})))$('rule-action').value=$('rule-max').value=$('rule-daily').value=''};
+$('filter').onchange=()=>act();
+$('export').onclick=()=>{const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));a.download='agentshield-decisions.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+open().catch(()=>{});
+</script></body></html>

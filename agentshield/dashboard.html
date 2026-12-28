@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentShield</title>
+<style>
+/*ui.css*/
+</style></head><body>
+<header class="bar"><h1>AgentShield</h1><p class="muted small" id="updated">Local prototype with simulated purchases</p></header>
+<section id="login" class="panel"><h2>Open the control desk</h2><p class="muted">Paste the admin token that the demo command printed in your terminal. It changes every run.</p><form><label>Admin token<input type="password" id="token" autocomplete="off" required></label><button class="main">Open</button></form><p id="status" class="stop" role="alert"></p></section>
+<main hidden>
+<p id="problem" class="stop" role="alert" hidden></p>
+<section class="panel" aria-labelledby="sum"><div class="top"><div><h2 class="sum" id="sum"></h2><p class="muted" id="detail"></p></div>
+<div class="tools"><select id="filter" aria-label="Decisions to show"><option value="">All decisions</option><option value="DENY">Stopped only</option><option value="ALLOW">Allowed only</option></select><button id="export">Export JSON</button></div></div>
+<div class="log"><div class="row heads" aria-hidden="true"><span class="when">Time</span><span>Agent</span><span class="amount">Amount</span><span class="route"><span>Agent</span><span>Gateway</span><span>Service</span></span><span class="outcome">Outcome</span></div><ol id="log"></ol></div></section>
+<aside class="panel side">
+<section><h2>Agents</h2><ul id="agents"></ul></section>
+<section><h2>Purchase limits</h2><p id="nopolicy" class="stop">No limits are set, so every purchase is stopped</p><form id="limit"><label>Per purchase<input type="number" id="max" min="0" step="1" required></label><label>Per agent, 24 hours<input type="number" id="daily" min="0" step="1" required></label><button class="main">Save limits</button><p class="muted small">Applies to the next purchase</p></form></section>
+<section><h2>Open sessions</h2><ul id="sessions"></ul></section></aside>
+</main>
+<script>
+/*ui.js*/
+const main=document.querySelector('main');let token='',rows=[],timer,shown;const seen=new Set();
+const ACTIONS={'purchase:create':'Purchase','session:open':'Open session','admin:register':'Registered by admin','admin:revoke':'Revoked by admin','admin:policy':'Limits changed by admin'};
+const REASONS={missing_capability:'No purchase permission agreed',amount_exceeds_limit:'Over the per-purchase limit',daily_limit_exceeded:'Over the 24-hour limit',agent_revoked:'Agent is revoked',invalid_signature:'Signature does not match',replayed:'Request already used'};
+const caps=s=>JSON.parse(s||'[]').join(', ')||'no permissions';
+async function api(path,options={}){let r;try{r=await fetch(path,{...options,headers:{'X-Admin-Token':token,'Content-Type':'application/json'}})}catch{throw new Error('The gateway is not responding. Check that the demo is still running.')}if(!r.ok)throw new Error(r.status===401?'That token was not accepted. Use the one from the current run.':'The gateway refused the request ('+r.status+').');return r.json()}
+function outcome(x){
+if(x.direct)return['stop around','Stopped at the service','Skipped the gateway'];
+if(x.decision==='DENY')return['stop half','Stopped at the gateway',REASONS[x.reason]??words(x.reason)];
+if(x.action!=='purchase:create')return['half','Accepted',x.action==='session:open'?'With '+caps(x.scope):'Admin action'];
+return x.execution==='executed'?['ok','Allowed','Purchase made']:['',x.execution==='failed'?'Allowed, then refused by the service':'Allowed, result '+x.execution,'Within limits']}
+function decision(x){const[route,title,why]=outcome(x),id=x.decision_id??'direct'+x.at,fresh=seen.size&&!seen.has(id);
+const tone=route.includes('stop')?'stop':route;
+return el('li','row'+(fresh?' new':''),
+el('span','',el('b','',x.direct?'Unknown caller':x.agent_id??'Admin'),el('span','muted small',x.direct?'Direct request':(ACTIONS[x.action]??x.action)+(x.agent_id&&!x.identity_verified&&!x.action.startsWith('admin:')?', identity not proven':''))),
+el('span','amount',units(x.amount)),el('span','route',el('i',route)),
+el('span','outcome',el('b',tone==='half'?'':tone,title),el('span','muted small',why)),
+el('span','when muted small',new Date(x.at*1000).toLocaleTimeString()))}
+function agent(x){const on=x.status==='active',head=el('div','',el('b','',x.agent_id));
+if(on){const b=el('button','risk','Revoke');b.setAttribute('aria-label','Revoke '+x.agent_id);b.onclick=()=>{if(confirm('Revoke '+x.agent_id+'? This cannot be undone.'))act(()=>api('/admin/agents/'+encodeURIComponent(x.agent_id)+'/revoke',{method:'POST'}))};head.append(b)}else head.append(el('b','stop','Revoked'));
+const m=el('meter','');m.max=Math.max(x.limit,1);m.value=x.spent;m.setAttribute('aria-label','Spent in 24 hours');
+return el('li','agent',head,el('p','muted small',x.owner+', '+caps(x.capabilities)),m,el('p','small',units(x.spent)+' of '+units(x.limit)+' spent in 24 hours'))}
+async function refresh(){const f=$('filter').value,[o,a]=await Promise.all([api('/admin/overview'),api('/admin/audit'+(f?'?decision='+f:''))]);if(f!==$('filter').value)return;rows=a;
+const yes=o.counts.ALLOW??0,no=o.counts.DENY??0,all=yes+no,direct=o.service?.rejected??[],pol=o.policies.find(p=>p.capability==='purchase:create');
+$('sum').textContent=all?no+' of '+all+' purchase'+(all===1?'':'s')+' stopped':'No purchases attempted yet';
+$('detail').textContent=units(yes)+' allowed. '+(o.service?direct.length+(direct.length===100?' or more':'')+' direct request'+(direct.length===1?'':'s')+' to the service also stopped.':'The purchase service is not responding.');
+const list=(f==='ALLOW'?a:[...a,...direct.map(d=>({...d,direct:true}))]).sort((p,q)=>q.at-p.at);
+draw('log',list,decision,'Nothing to show for this filter');if(!f){seen.add('');list.forEach(x=>seen.add(x.decision_id??'direct'+x.at))}
+draw('agents',o.agents.map(x=>({...x,limit:pol?.daily_max??0})),agent,'No agents registered yet');
+draw('sessions',o.sessions.map(s=>({...s,left:Math.max(1,Math.ceil((s.expires_at-o.now)/60))})),s=>el('li','',el('b','',s.initiator),' with '+s.responder,el('p','muted small',caps(s.capabilities)+', ends within '+s.left+' min')),'None open');
+$('nopolicy').hidden=!!pol;
+// Refill only when the policy changed, so typing is never overwritten.
+if(pol&&pol.version!==shown){shown=pol.version;$('max').value=pol.max_amount;$('daily').value=pol.daily_max}
+$('updated').textContent='Local prototype with simulated purchases. Updated '+new Date().toLocaleTimeString()}
+async function act(work){try{await work?.();await refresh();$('problem').hidden=true}catch(e){$('problem').textContent=e.message+' The figures below may be out of date.';$('problem').hidden=false}}
+$('login').querySelector('form').onsubmit=async e=>{e.preventDefault();token=$('token').value.trim();try{await refresh();$('token').value='';$('login').hidden=true;main.hidden=false;clearInterval(timer);timer=setInterval(act,2000)}catch(x){$('status').textContent=x.message}};
+$('limit').onsubmit=e=>{e.preventDefault();act(()=>api('/admin/policy',{method:'PUT',body:JSON.stringify({max_amount:Number($('max').value),daily_max:Number($('daily').value)})}))};
+$('filter').onchange=()=>act();
+$('export').onclick=()=>{const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));a.download='agentshield-audit.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+</script></body></html>

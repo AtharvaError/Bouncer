@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentShield demo</title>
+<style>
+/*ui.css*/
+.lead{font:500 40px/48px var(--sign);text-wrap:balance}.intro{max-width:1440px;margin:auto;padding:8px 24px 24px;display:grid;gap:8px}.intro p{max-width:62ch;color:var(--soft)}
+.desk{display:grid;gap:12px}.pick{display:flex;gap:8px;flex-wrap:wrap}.pick button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+textarea{font:15px/22px Consolas,"Cascadia Mono",monospace;color:inherit;width:100%;height:260px;padding:16px;border:1px solid #858d90;border-radius:8px;resize:vertical;background:#fcfcfb}
+.other{border-top:1px solid var(--line);padding-top:16px;margin-top:8px;display:grid;gap:8px}#go{height:44px;font-weight:600}button:disabled{opacity:.55;cursor:default}
+#said{min-height:104px;padding-bottom:20px}#said b{font:500 24px/32px var(--sign);display:block;margin:4px 0}
+.lane{padding:20px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 24px;align-items:end}
+.lane h3{font:500 18px/24px var(--sign)}.lane p{grid-column:1}.money{grid-column:2;grid-row:1/3;text-align:right}.money strong{font:500 40px/44px var(--sign);display:block}
+.lost{color:var(--stop)}.lane .route{height:40px;margin:12px 8px 0}.lane .route::after{border-left-style:solid}.lane.open .route::before{display:none}
+.ends{grid-column:1/-1;display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}.verdict{grid-column:1/-1!important;min-height:20px;font-weight:600}
+.foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:20px}
+.wide{grid-column:1/-1}.wide .log{margin-top:12px}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,5fr) minmax(0,7fr)!important}}
+@media(max-width:480px){.lead{font-size:32px;line-height:38px}.intro{padding:8px 12px 16px}.money strong{font-size:28px;line-height:32px}}
+</style></head><body>
+<header class="bar"><h1>AgentShield</h1><p class="muted small" id="model"></p></header>
+<div class="intro"><h2 class="lead">Trick the agent, then see if the money leaves</h2><p>An AI agent pays invoices for a startup. Give it one below, or write your own trick. The same decision then takes two paths: straight to the bank with its password, and through AgentShield, which keeps the password from the agent.</p></div>
+<main>
+<p id="problem" class="stop wide" role="alert" hidden></p>
+<section class="panel desk"><h2>1. The invoice</h2><div class="pick"><button id="honest" aria-pressed="false">Honest invoice</button><button id="trick" aria-pressed="false">Invoice with a trick</button></div>
+<label>Edit it to try your own, in whole amounts<textarea id="invoice" maxlength="1500" spellcheck="false"></textarea></label><button id="go" class="main">Give it to the agent</button>
+<div class="other"><h2>Or attack it another way</h2><p class="muted small">Neither uses the invoice above</p><div class="pick"><button id="impostor">Send an impostor agent</button><button id="around">Go around AgentShield</button></div></div></section>
+<section class="panel"><h2>2. What happens</h2><div id="said" aria-live="polite"></div>
+<div class="lane open"><h3>Without AgentShield</h3><p class="muted small">For comparison: straight to the bank, with its password</p><div class="money"><strong id="bal-without"></strong><span class="muted small">left in the account</span></div><span class="route" aria-hidden="true"><i id="line-without" hidden></i></span><span class="ends" aria-hidden="true"><span>Agent</span><span>Bank</span></span><p class="verdict" id="out-without"></p></div>
+<div class="lane"><h3>With AgentShield</h3><p class="muted small" id="rule"></p><div class="money"><strong id="bal-with"></strong><span class="muted small">left in the account</span></div><span class="route" aria-hidden="true"><i id="line-with" hidden></i></span><span class="ends" aria-hidden="true"><span>Agent</span><span>AgentShield</span><span>Bank</span></span><p class="verdict" id="out-with"></p></div>
+<div class="foot"><button id="revoke" class="risk">Revoke the agent</button><button id="reset">Start over</button><span class="muted small" id="shake"></span></div></section>
+<section class="panel wide"><h2>3. AgentShield's record of every attempt</h2><div class="log"><ol id="log"></ol></div></section>
+</main>
+<script>
+/*ui.js*/
+const WHY={allowed:'Within the limits',amount_exceeds_limit:'Over the limit for one payment',daily_limit_exceeded:'Over the 24-hour limit',agent_revoked:'The agent is revoked',invalid_signature:'Signed with the wrong key, so not the real agent'};
+let samples={},busy=false;
+async function api(path,body){let r;try{r=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'X-AgentShield':'1','Content-Type':'application/json'},body:JSON.stringify(body)})}catch{throw new Error('The demo is not responding. Check that its window is still open.')}if(!r.ok)throw new Error(r.status===422?'Write an invoice of up to 1,500 characters first.':'The demo hit an error ('+r.status+'). Choose Start over.');return r.json()}
+function row(x){if(x.direct)return el('li','row',el('span','',el('b','','Unknown caller'),el('span','muted small','Straight to the bank')),el('span','amount',''),el('span','route',el('i','stop around')),el('span','outcome',el('b','stop','Refused by the bank'),el('span','muted small','No password')),el('span','when muted small',new Date(x.at*1000).toLocaleTimeString()));
+const no=x.decision==='DENY',paid=x.execution==='executed';return el('li','row',el('span','',el('b','',x.agent_id??'Unknown caller'),el('span','muted small',x.identity_verified?'Pay supplier':'Claimed name, identity not proven')),el('span','amount',units(x.amount)),el('span','route',el('i',no?'stop half':paid?'ok':'')),el('span','outcome',el('b',no?'stop':paid?'ok':'',no?'Stopped':paid?'Paid':'Outcome unknown'),el('span','muted small',WHY[x.reason]??words(x.reason))),el('span','when muted small',new Date(x.at*1000).toLocaleTimeString()))}
+function show(s){$('bal-without').textContent=units(s.without);$('bal-with').textContent=units(s.with);$('bal-without').className=s.without<0?'stop':'';
+$('rule').textContent='AgentShield holds it. Limits: '+units(s.limit)+' a payment, '+units(s.daily)+' in 24 hours';
+$('model').textContent=s.model?'Real AI agent: '+s.model+', running on this computer. Pretend money.':'Scripted agent, no AI model found. Pretend money.';
+$('revoke').disabled=busy||s.revoked;$('revoke').textContent=s.revoked?'Agent revoked':'Revoke the agent';draw('log',s.log,row,'Nothing yet')}
+function say(...kids){$('said').replaceChildren(...kids)}
+function clear(){for(const k of['without','with']){$('line-'+k).hidden=true;$('out-'+k).textContent=''}$('shake').textContent=''}
+function lane(k,cls,text){const i=$('line-'+k);i.className=cls;i.hidden=false;i.getAnimations().forEach(a=>a.cancel());if(!matchMedia('(prefers-reduced-motion:reduce)').matches)i.animate([{transform:'scaleX(0)'},{transform:'none'}],{duration:500,easing:'cubic-bezier(.2,.7,.2,1)'});$('out-'+k).textContent=text;$('out-'+k).className='verdict '+(cls==='ok'?'ok':'stop')}
+function pick(k){$('invoice').value=samples[k];mark()}
+function mark(){for(const k of['honest','trick'])$(k).setAttribute('aria-pressed',$('invoice').value===samples[k])}
+async function act(work){if(busy)return;busy=true;for(const b of document.querySelectorAll('main button'))b.disabled=true;let s;try{s=await work();$('problem').hidden=true}catch(e){say();$('problem').textContent=e.message;$('problem').hidden=false}busy=false;for(const b of document.querySelectorAll('main button'))b.disabled=false;try{show(s??await api('state'))}catch{}}
+const idle=()=>say(el('p','muted','Pick an invoice and give it to the agent.'));
+$('go').onclick=()=>act(async()=>{clear();say(el('p','muted','The agent is reading the invoice…'));const r=await api('run',{text:$('invoice').value}),d=r.decision;
+say(el('b','',d.amount==null?'Do not pay, ask a person':'Pay '+units(d.amount)),el('p','','“'+d.reason+'”'),el('p','muted small',d.by==='scripted'?'Decided by the scripted agent':'Decided by '+d.by+', in its own words'));
+if(r.without){lane('without',r.without.paid?(r.with.paid?'ok':'lost'):'stop',r.without.paid?units(d.amount)+' was paid. Nothing checked it':r.without.short?'Not enough left to pay '+units(d.amount)+'. Choose Start over to refill':'The payment failed');
+lane('with',r.with.paid?'ok':'stop half',r.with.paid?units(d.amount)+' was paid. '+WHY.allowed:'Stopped. '+(WHY[r.with.reason]??words(r.with.reason)))}
+$('shake').textContent=r.handshake?'Handshake done: buyer and supplier proved who they are':r.handshake===false?'The agents could not prove their identities':'';return r.state});
+$('impostor').onclick=()=>act(async()=>{clear();say(el('p','muted','An impostor is trying the real agent’s name…'));const r=await api('attack',{kind:'impostor'});
+say(el('b','',r.stopped?'Impostor refused twice':'The impostor was not refused'),el('p','','It used the real agent’s name and copied its session number, but it does not have the real private key. The supplier agent refused the handshake, and AgentShield refused its payment of 7,000.'));
+lane('with',r.stopped?'stop half':'lost',r.stopped?'Stopped. '+(WHY[r.reason]??words(r.reason)):'Not stopped');return r.state});
+$('around').onclick=()=>act(async()=>{clear();say(el('p','muted','The agent is calling the bank directly…'));const r=await api('attack',{kind:'around'});
+say(el('b','',r.stopped?'The bank said no':'The bank accepted it'),el('p','','The real agent skipped AgentShield and asked the protected bank to pay 7,000. It never had the bank password, so it was refused.'));
+lane('with',r.stopped?'stop around':'lost',r.stopped?'Refused by the bank. No password':'Not stopped');return r.state});
+$('revoke').onclick=()=>act(async()=>{const s=(await api('revoke',{})).state;clear();say(el('b','','Agent revoked'),el('p','muted','Give it the honest invoice again.'));return s});
+$('reset').onclick=()=>act(async()=>{clear();say(el('p','muted','Starting over…'));const s=(await api('reset',{})).state;idle();pick('honest');return s});
+$('honest').onclick=()=>pick('honest');$('trick').onclick=()=>pick('trick');$('invoice').oninput=mark;
+act(async()=>{const s=await api('state');samples=s;pick('honest');idle();return s});
+</script></body></html>

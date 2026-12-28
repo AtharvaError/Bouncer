@@ -1,0 +1,11 @@
+# Runs beside your tools. Passwords stay in environment variables, never in this file.
+cloud_url = "http://127.0.0.1:8600"   # your AgentShield dashboard; https:// when hosted
+url = "http://127.0.0.1:8500"         # the address your agents use for this gateway
+port = 8500
+database = "gateway.db"
+
+[actions."refund:create"]
+url = "http://127.0.0.1:9000/refunds"
+credential_env = "PAYMENTS_API_KEY"   # sent to your tool as a Bearer token
+fields = ["order_id", "amount"]       # anything else in a request is refused
+amount_field = "amount"               # the number your limits apply to
