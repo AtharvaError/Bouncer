@@ -15,6 +15,7 @@ import socket
 import tempfile
 import threading
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Annotated, Literal
@@ -24,7 +25,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import Field
 
-from . import brain
+from . import brain, partner_demo
 from .agent import Agent
 from .demo import Stack, free_port
 from .protocol import PURCHASE, STEPS, Rejected, Strict, new_nonce
@@ -258,11 +259,13 @@ class World:
             self.revoked = True
 
 
-def create_app(world: World) -> FastAPI:
+def create_app(world: World, partners: partner_demo.PartnerWorld | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app):
         yield
         world.stop()
+        if partners:
+            partners.stop()
 
     app = FastAPI(title="Bouncer demo", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
@@ -272,6 +275,9 @@ def create_app(world: World) -> FastAPI:
             raise HTTPException(403, "Open the demo page to use this")
 
     ours = [Depends(from_our_page)]
+    if partners:
+        app.include_router(partner_demo.router(partners, ours))
+        app.get("/partners")(partner_demo.home)
 
     @app.get("/")
     def home():
@@ -327,17 +333,27 @@ def main() -> None:
     args = options.parse_args()
     port = usable(args.port)
     print("Starting the demo...", flush=True)
-    world = World()
+    with ThreadPoolExecutor() as pool:
+        both = [pool.submit(World), pool.submit(partner_demo.PartnerWorld)]
+    if any(part.exception() for part in both):
+        for part in both:
+            if not part.exception():
+                part.result().stop()
+    world, partners = (part.result() for part in both)
     if brain.model_ready():
         print(f"Agent: real AI model {brain.MODEL}, running on this computer")
         threading.Thread(target=brain.decide, args=(HONEST,), daemon=True).start()  # load it early
     else:
         print("Agent: scripted stand-in. For a real AI agent, install Ollama and run: "
               f"ollama pull {brain.MODEL if brain.MODEL != 'none' else 'qwen3:4b'}")
-    print(f"\nOpen http://127.0.0.1:{port}/\nPress Ctrl+C to stop.", flush=True)
+    print("\nSign-in codes for the two-company page:")
+    for name in ("Finance approver", "Office assistant"):
+        print(f"  {name}: {partners.codes[name]}")
+    print(f"\nOpen http://127.0.0.1:{port}/\nTwo companies: http://127.0.0.1:{port}/partners"
+          "\nPress Ctrl+C to stop.", flush=True)
     if not args.no_browser:
         threading.Timer(1, webbrowser.open, [f"http://127.0.0.1:{port}/"]).start()
-    uvicorn.run(create_app(world), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(create_app(world, partners), host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":

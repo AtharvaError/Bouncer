@@ -55,7 +55,29 @@ To show the measurement running, use `python -m bouncer.measure`. It takes about
 
 Say "Bouncer is a checkpoint for AI agents". It is not an AI model itself. The model in the demo is qwen3:4b, which we did not make.
 
+## The two-company demo (90 seconds)
+
+Before you start: open http://127.0.0.1:8700/partners and copy both sign-in codes from the demo window.
+
+**[0:00, open both passport cards]** "Two companies, two AI agents. Each company signs a passport for its own agent. They asked for two rights and got one, because Northwind doesn't share invoices."
+
+**[0:20, Order ₹9,000, sign in as the Office assistant, Approve]** "₹9,000 needs a person. This is a real employee, but not an approver. Refused by the server, not by the page."
+
+**[0:40, sign in as the Finance approver, Approve]** "Now it's approved. Notice that nothing has been paid."
+
+**[0:50, Northwind withdraws access, Agent pays now]** "Before the agent pays, Northwind ends the partnership. The approval is real, and the payment still stops."
+
+**[1:05, Explain]** "Here is why, from the records: approved, withdrawn, denied, no purchase recorded. A local AI can summarize that, but it can't approve or pay anything."
+
+**[1:20, Start a fresh run, Order ₹9,000, Approve, Agent pays now]** "Same order, trust intact. Paid, once."
+
 ## Questions judges may ask
+
+**Does the passport prove the company is real?**
+No. It proves that a key we chose to trust signed it. We set up that trust by hand. Checking that a company legally exists is a separate job.
+
+**What if the AI analyst is wrong?**
+It has no power over payments. The recorded reason is always shown first, and answers that contradict the records are dropped. It can still word something badly, so the page says so.
 
 **How do we know the page isn't faking the results?**
 Each program keeps its own record, and the page reads them back by run ID. Click **See the raw records**. The automated tests compare the page's data with those records.

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bouncer: two companies</title>
+<style>
+/*ui.css*/
+.lead{font:500 40px/48px var(--sign);text-wrap:balance}.intro{max-width:1440px;margin:auto;padding:8px 24px 24px;display:grid;gap:8px}.intro p{max-width:66ch;color:var(--soft)}
+a{color:inherit}button:disabled{opacity:.5;cursor:default}h3{font:500 16px/24px var(--sign)}
+main{grid-template-columns:minmax(0,1fr)!important}
+.pick{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.cards{display:grid;gap:16px;margin-top:12px}
+details{border:1px solid var(--line);border-radius:8px;padding:0 16px}summary{display:flex;justify-content:space-between;gap:16px;padding:12px 0;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+summary b{display:block;font-weight:600}summary>span:last-child{text-align:right;font-weight:600}
+dl{display:grid;grid-template-columns:fit-content(55%) minmax(0,1fr);margin:0}dt,dd{padding:8px 0;border-top:1px solid var(--line);margin:0}dt{color:var(--muted);padding-right:20px}dd{font-weight:600;overflow-wrap:anywhere}
+code{font:13px/20px Consolas,"Cascadia Mono",monospace}
+.status{font:500 28px/36px var(--sign);margin:4px 0}.box{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:12px;justify-items:start}
+.box form{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.box dl{width:100%}
+.seq li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;padding:12px 0 12px 20px;border-top:1px solid var(--line);position:relative;scroll-margin:24px}
+.seq li::before{content:"";position:absolute;left:0;top:17px;width:10px;height:10px;border-radius:50%;background:var(--gate)}.seq li.ok::before{background:var(--ok)}.seq li.stop::before{background:var(--stop);border-radius:0;width:6px;height:20px;top:12px;left:2px}
+.seq li.ok,.seq li.stop{color:inherit}.seq b{font-weight:600}.seq b,.seq span{display:block;grid-column:1}.seq button{height:32px;grid-row:1/3;grid-column:2;align-self:center}.seq li.lit{background:var(--bg)}
+.lines li{padding:8px 0;border-top:1px solid var(--line)}.link{height:auto;border:0;padding:0;background:none;text-align:left;text-decoration:underline;text-underline-offset:3px}.link:hover{background:none}
+.ai{background:var(--bg);border-radius:8px;padding:16px;margin-top:16px;display:grid;gap:8px}
+#problem{margin:0}
+@media(min-width:760px){.cards{grid-template-columns:1fr 1fr;align-items:start}}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,7fr) minmax(0,5fr)!important}.wide{grid-column:1/-1}}
+@media(max-width:480px){.lead{font-size:32px;line-height:38px}.intro{padding:8px 12px 16px}}
+</style></head><body>
+<header class="bar"><h1>Bouncer</h1><p class="small"><a href="/">Invoice trick demo</a></p></header>
+<div class="intro"><h2 class="lead">A person said yes. Then the other company said no</h2><p>Demo Startup’s agent buys laptops from Northwind Parts’ agent. Approval is not the end: Bouncer checks everything again just before the money moves. Every purchase is simulated.</p></div>
+<main>
+<p id="problem" class="stop wide" role="alert" hidden></p>
+<section class="panel wide"><div class="top" style="margin:0"><div><h2>Who the agents are</h2><p class="muted small">Each company signs a passport for its own agent. Each side’s list of trusted companies was set up by hand for this demo</p></div><button id="fresh">Start a fresh run</button></div>
+<div class="cards" id="cards"></div><p id="grants" style="margin-top:16px"></p></section>
+<section class="panel"><h2>The order</h2><p class="muted small" id="rule"></p>
+<div class="pick"><button data-order="400000">Order ₹4,000</button><button data-order="900000" class="main">Order ₹9,000</button><button data-order="1200000">Order ₹12,000</button></div>
+<div id="order" aria-live="polite"></div>
+<div class="box"><h3>Before the agent pays</h3><div class="pick" style="margin:0"><button id="withdraw" class="risk">Northwind withdraws access</button><button id="revoke" class="risk">Demo Startup revokes its agent</button><button id="policy">Demo Startup changes its policy</button></div>
+<h3>Other things to try</h3><div class="pick" style="margin:0"><button data-probe="read_invoices">Read invoices</button><button data-probe="direct">Go around Bouncer</button><button data-probe="three_over">Send three orders over the limit</button></div></div></section>
+<section class="panel"><h2>The reviewer</h2><div id="reviewer"></div></section>
+<section class="panel"><h2>What each program recorded</h2><p class="muted small">Newest first. Run <code id="run"></code></p><ol class="seq" id="seq" style="margin-top:12px"></ol></section>
+<section class="panel" id="analyst"><h2 tabindex="-1" id="ah">Analyst</h2><p class="muted small">It only reads records. It cannot approve, pay or change a policy</p><div id="why" aria-live="polite"></div>
+<div class="box"><h3>Patterns across all runs</h3><ul id="incidents" class="lines" style="width:100%"></ul></div></section>
+</main>
+<script>
+/*ui.js*/
+const WHERE={'purchase-service':'purchase service',gateway:'Bouncer gateway','buyer-agent':'Demo Startup’s agent','supplier-agent':'Northwind’s agent'};
+const CAP={'purchase:create':'Buy','invoice:read':'Read invoices'},caps=list=>list.map(c=>CAP[c]??c).join(', ')||'None';
+const LACK={buyer_passport:'the buyer’s passport',supplier_passport:'the supplier’s passport',supplier_offer:'the supplier’s offer',buyer_policy:'Demo Startup’s policy',supplier_policy:'Northwind Parts’ policy'};
+const STATE={pending:['Waiting for a person','Nothing has been paid'],approved:['Approved, not paid yet','Bouncer will check everything again when the agent pays'],rejected:['Rejected by the reviewer','Nothing was paid'],expired:['Ran out of time','Place a new order'],blocked:['Stopped at the final check','The approval is spent. Nothing was paid'],executed:['Paid (simulated)','The purchase service recorded it'],unknown:['Result unknown','The purchase service did not answer. Trying again cannot buy twice'],failed:['The purchase service refused it','Nothing was paid']};
+const NO={reviewer_not_authorized:'The gateway refused: this person is not an approver.',details_changed:'The order changed while you were looking. Check it again.',policy_changed:'The policy changed. Check the order again.',approval_expired:'This order waited too long. Place a new one.',not_awaiting_review:'This order is no longer waiting for review.'};
+const rupees=n=>'₹'+(n/100).toLocaleString('en-IN',{maximumFractionDigits:2}),at=t=>new Date(t*1000).toLocaleTimeString();
+let busy=false,view,code='',who=null,asked='',typed='';
+async function api(path,body,headers={}){let r;try{r=await fetch('/api/partners/'+path,body===undefined?{}:{method:'POST',headers:{'X-Bouncer':'1','Content-Type':'application/json',...headers},body:JSON.stringify(body)})}catch{throw new Error('The demo is not responding. Check that its window is still open.')}
+if(r.status===401)throw Object.assign(new Error('That code was not accepted.'),{code:401});if(!r.ok)throw new Error('The demo hit an error ('+r.status+'). Start a fresh run.');return r.json()}
+const problem=text=>{$('problem').textContent=text;$('problem').hidden=!text};
+async function act(work){if(busy)return;busy=true;problem('');lock();try{const s=await work();if(s)view=s}catch(e){problem(e.message)}busy=false;show()}
+function lock(){for(const b of document.querySelectorAll('main button:not(.link):not([data-why])'))b.disabled=busy}
+const facts=list=>el('dl','',...list.flatMap(([k,v,c])=>[el('dt','',k),el('dd',c??'',v)]));
+function card(x){const live=x.status==='active'&&x.partner_trust==='active',now=x.status!=='active'?words(x.status):x.partner_trust==='withdrawn'?'Access withdrawn':x.partner_trust==='active'?'Active':'Not connected';
+const d=el('details','',el('summary','',el('span','',el('b','',x.org_name),el('span','muted small',x.agent_id)),el('span',live?'ok':'stop',now)),facts([
+['Signed by a trusted company',x.issuer_verified?'Yes, '+x.org_name:'No',x.issuer_verified?'ok':'stop'],['Agent proved it holds the key',x.possession_proven?'Yes, in this session':'Not in this run',x.possession_proven?'ok':'stop'],['Passport says it may',caps(x.declared)],['Granted in this session',view.session?caps(view.session.capabilities):'No session'],['Passport status now',words(x.status),x.status==='active'?'ok':'stop'],['Trusted by the other company now',x.partner_trust==='active'?'Yes':'No',x.partner_trust==='active'?'ok':'stop'],['Expires',at(x.expires_at)],['Key fingerprint',el('code','',x.key_fingerprint)]]));
+d.open=openCards.has(x.org);d.ontoggle=()=>openCards[d.open?'add':'delete'](x.org);return d}
+const openCards=new Set();
+const current=()=>view.orders.find(o=>o.order_id===view.order_id);
+const terms=o=>[['Buyer',view.names[o.org]+', '+o.buyer],['Supplier',view.names[o.partner_org]+', '+o.supplier],['Order',o.item],['Amount',rupees(o.amount)+' '+o.currency],['Action',CAP[o.action]??o.action],['Why a person is needed',o.policy_reason==='above_review_limit'?'Above the '+rupees(view.policy.review_above)+' limit for automatic payments':words(o.policy_reason)]];
+function showOrder(){const o=current(),last=[...view.timeline].reverse().find(e=>e.order_id===view.order_id&&e.decision);if(!view.order_id||!last){$('order').replaceChildren(el('p','muted box','No order in this run yet. ₹9,000 needs a person’s approval.'));return}
+const[title,hint]=o?STATE[o.status]??[words(o.status),'']:['Refused','Nothing was paid'],bad=!o||['rejected','expired','blocked','failed'].includes(o.status),box=el('div','box',el('div','',el('p','muted small',o?o.item+', '+rupees(o.amount):rupees(last.amount)),el('p','status '+(bad?'stop':o.status==='executed'?'ok':''),title),el('p','',last.decision==='DENY'?last.text:hint)));
+if(o){const pay=el('button',o.status==='approved'?'main':'','Agent pays now');pay.onclick=()=>act(()=>api('pay',{}));if(['pending','approved','unknown','blocked'].includes(o.status))box.append(pay);if(o.status==='approved')box.append(el('p','muted small','The approval works once, until '+at(o.expires_at)))}
+$('order').replaceChildren(box)}
+function showReviewer(){const o=current(),box=$('reviewer'),key=JSON.stringify([who,o,view.policy.review_above,asked]);if(drawn.reviewer===key)return;drawn.reviewer=key;box.replaceChildren();
+if(!who){const input=el('input','');input.type='password';input.autocomplete='off';input.required=true;input.maxLength=100;input.value=typed;input.oninput=()=>typed=input.value;const f=el('form','',el('label','','Access code',input),el('button','main','Sign in'));f.onsubmit=e=>{e.preventDefault();act(async()=>{who=await api('sign-in',{},{'X-Access-Code':input.value.trim()});code=input.value.trim();typed='';asked=''})};
+box.append(el('div','box',el('p','','Approving needs a person’s own code. The agents never have it.'),f,el('p','muted small','The codes are printed in the window that started the demo. The Office assistant’s code works too, but that person may not approve.')));return}
+const out=el('button','link','Sign out');out.onclick=()=>{who=null;code='';asked='';showReviewer()};box.append(el('p','muted small','Signed in as '+who.name+'. ',out));if(asked)box.append(el('p','stop',asked));
+if(!o||o.status!=='pending'){box.append(el('div','box',el('p','muted','Nothing is waiting for review.')));return}
+const send=decision=>()=>act(async()=>{let r;try{r=await api('review',{order_id:o.order_id,decision,binding:o.binding},{'X-Access-Code':code})}catch(e){if(e.code===401){who=null;code=''}throw e}asked=r.answer.decision==='DENY'?NO[r.answer.reason]??words(r.answer.reason):'';return r.state});
+const yes=el('button','main','Approve '+rupees(o.amount)),no=el('button','risk','Reject');no.style.height='36px';yes.onclick=send('approve');no.onclick=send('reject');box.append(el('div','box',facts([...terms(o),['Decide before',at(o.expires_at)]]),el('div','pick',yes,no)))}
+const DID={passport:'Checked the other agent’s passport',hello:'Checked the buyer’s opening message',challenge:'Checked the supplier’s reply',proof:'Checked the buyer’s proof of its key',grant:'Checked what the supplier grants'};
+function item(e){const no=e.decision==='DENY'||e.ok===false||e.event==='service_call'&&!e.executed&&e.reason!=='already_executed',good=['order:approve','order:execute','session:open'].includes(e.action)||e.executed||e.ok;
+const text=e.text??(e.event==='service_call'?e.executed?'Recorded a purchase of '+rupees(e.amount)+' (simulated).':e.reason==='already_executed'?'Got the same order again. Nothing was bought twice.':'Refused a call without the gateway’s password.':DID[e.event]+(e.ok?'.':': '+words(e.reason)+'.'));
+const li=el('li',no||/withdraw|revoke/.test(e.action)?'stop':good?'ok':'',el('b','',text),el('span','muted small',at(e.at)+', '+(WHERE[e.recorded_by]??e.recorded_by)+(e.actor?', by '+e.actor:'')));
+if(e.event_id){li.id='ev-'+e.event_id;if(/^(order|session|invoice)/.test(e.action)){const b=el('button','','Explain');b.dataset.why='1';b.setAttribute('aria-label','Explain this decision: '+text);b.onclick=()=>explain(e.event_id);li.append(b)}}return li}
+// Jump to the record in the timeline, or open the raw one if it belongs to an earlier run.
+function cite(id,text){const b=el('button','link',text);b.onclick=()=>{const li=$('ev-'+id);if(!li)return open('/api/partners/events/'+id,'_blank','noopener');document.querySelectorAll('.lit').forEach(x=>x.classList.remove('lit'));li.classList.add('lit');li.tabIndex=-1;li.focus({preventScroll:true});li.scrollIntoView({block:'center'})};return b}
+let turn=0;
+async function explain(id){const mine=++turn;try{const x=await api('explain/'+id);if(mine!==turn)return;const ai=el('div','ai',el('p','muted small','The local AI is reading the same records. This can take 20 seconds, and nothing waits for it.'));
+$('why').replaceChildren(el('ol','lines',...x.lines.map(l=>el('li','',l.event_id?cite(l.event_id,l.text):el('b','',l.text)))),ai);$('ah').focus({preventScroll:true});const b=$('analyst').getBoundingClientRect();if(b.top<0||b.top>innerHeight-200)$('analyst').scrollIntoView();
+const r=await api('explain/'+id+'/ai');if(mine!==turn)return;
+if(r.source==='rules')ai.replaceChildren(el('p','','No AI summary. The rule-based explanation above comes straight from the records.'),el('p','muted small',r.note+'.'));
+else ai.replaceChildren(el('p','muted small','Written by '+r.source+'. It can be wrong; the records above decide'),el('p','',r.summary),el('p','',el('b','','Possible reason: '),r.possible_explanation),el('p','',el('b','','A person could: '),r.follow_up),el('p','small','Based on: ',...r.event_ids.flatMap((e,i)=>[i?', ':'',cite(e,'record '+(i+1))])))}catch(e){if(mine===turn)problem(e.message)}}
+function show(){if(!view)return lock();$('run').textContent=view.run_id;$('cards').replaceChildren(...view.passports.sort((a,b)=>(b.org===view.org)-(a.org===view.org)).map(card));
+const s=view.session,held=s?Object.entries(s.withheld):[];$('grants').replaceChildren(...(s?[el('b','','This session may: '+caps(s.capabilities)+'. '),...held.map(([c,w])=>CAP[c]+' was asked for but not granted: missing from '+w.map(x=>LACK[x]).join(' and ')+'. ')]:['The agents have no session in this run.']));
+const p=view.policy;$('rule').textContent='Up to '+rupees(p.review_above)+' is automatic. Up to '+rupees(p.max_amount)+' needs a person. More is refused';
+showOrder();showReviewer();$('seq').replaceChildren(...[...view.timeline].reverse().map(item));
+draw('incidents',view.incidents,x=>el('li','',el('b','',x.title),el('p','muted small','A pattern to check. It does not show intent'),...x.event_ids.map(i=>el('p','small',cite(i,view.cited[i])))),'No pattern found');lock()}
+for(const b of document.querySelectorAll('[data-order]'))b.onclick=()=>act(()=>api('order',{amount:+b.dataset.order}));
+for(const b of document.querySelectorAll('[data-probe]'))b.onclick=()=>act(()=>api('probe',{kind:b.dataset.probe}));
+for(const k of['withdraw','revoke','policy'])$(k).onclick=()=>act(()=>api('control',{kind:k}));
+$('fresh').onclick=()=>act(async()=>{const s=await api('fresh',{});turn++;$('why').replaceChildren();asked='';return s});
+act(()=>api('state'));
+</script></body></html>

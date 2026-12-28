@@ -2,7 +2,7 @@
 import hmac
 import sqlite3
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import Field
@@ -18,6 +18,7 @@ class Order(Strict):
     supplier_id: AgentId
     item: str
     amount: Annotated[int, Field(gt=0)]
+    currency: Literal["INR"] | None = None
 
 
 def create_app(path: str, service_token: str) -> FastAPI:
@@ -34,7 +35,7 @@ def create_app(path: str, service_token: str) -> FastAPI:
             db.close()
 
     run("CREATE TABLE IF NOT EXISTS purchases (decision_id TEXT PRIMARY KEY, "
-        "at INTEGER, agent_id TEXT, supplier_id TEXT, item TEXT, amount INTEGER)")
+        "at INTEGER, agent_id TEXT, supplier_id TEXT, item TEXT, amount INTEGER, currency TEXT)")
     run("CREATE TABLE IF NOT EXISTS rejected (at INTEGER, method TEXT, reason TEXT)")
     run("CREATE TABLE IF NOT EXISTS calls (at REAL, run_id TEXT, executed INTEGER, "
         "reason TEXT, amount INTEGER, decision_id TEXT)")
@@ -58,11 +59,19 @@ def create_app(path: str, service_token: str) -> FastAPI:
 
     @app.post("/purchases", status_code=201, dependencies=[Depends(from_gateway)])
     def create(order: Order):
-        # Same decision twice is still one purchase.
-        run("INSERT OR IGNORE INTO purchases VALUES (?,?,?,?,?,?)",
-            (order.decision_id, int(time.time()), order.agent_id, order.supplier_id,
-             order.item, order.amount))
-        note(True, "executed", order.amount, order.decision_id)
+        # Same decision twice is still one purchase, even when both arrive together.
+        details = (order.agent_id, order.supplier_id, order.item, order.amount, order.currency)
+        if run("INSERT OR IGNORE INTO purchases VALUES (?,?,?,?,?,?,?) RETURNING decision_id",
+               (order.decision_id, int(time.time()), *details)):
+            note(True, "executed", order.amount, order.decision_id)
+        else:
+            stored = run("SELECT agent_id, supplier_id, item, amount, currency FROM purchases "
+                         "WHERE decision_id=?", (order.decision_id,))[0]
+            same = tuple(stored.values()) == details
+            note(False, "already_executed" if same else "conflicting_order",
+                 order.amount, order.decision_id)
+            if not same:
+                raise HTTPException(409, "conflicting_order")
         return {"purchase_id": order.decision_id, "amount": order.amount}
 
     @app.get("/events", dependencies=[Depends(from_gateway)])

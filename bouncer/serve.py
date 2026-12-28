@@ -1,11 +1,15 @@
-"""Run one component: python -m bouncer.serve gateway|service|supplier|procurement"""
+"""Run one component: python -m bouncer.serve ROLE
+
+ROLE: gateway, service, supplier, procurement, partner-gateway, partner-supplier, partner-buyer
+"""
+import json
 import os
 import sys
 
 import httpx
 import uvicorn
 
-from . import agent, gateway, purchase_service
+from . import agent, gateway, partner_agent, partner_gateway, purchase_service
 from .protocol import PURCHASE
 from .store import Store
 from .trace import send_run
@@ -18,9 +22,9 @@ def env(name: str) -> str:
     return value
 
 
-def client(name: str) -> httpx.Client:
+def client(name: str, timeout: int = 10) -> httpx.Client:
     # trust_env=False: never send local traffic through a configured proxy.
-    return httpx.Client(base_url=env(name), timeout=10, trust_env=False,
+    return httpx.Client(base_url=env(name), timeout=timeout, trust_env=False,
                         event_hooks={"request": [send_run]})
 
 
@@ -37,6 +41,18 @@ def build(role: str):
         return agent.initiator_app(
             agent.Agent("procurement-agent", client("GATEWAY_URL")),
             "supplier-agent", client("SUPPLIER_URL"), client("SERVICE_URL"))
+    if role == "partner-gateway":
+        # 3 seconds: shorter than the database's 5-second wait, so others queue instead of failing.
+        return partner_gateway.create_app(
+            partner_gateway.PartnerStore(env("DB"), json.loads(env("CONFIG"))),
+            client("SERVICE_URL", 3), env("SERVICE_TOKEN"))
+    if role in ("partner-supplier", "partner-buyer"):
+        me = partner_agent.PartnerAgent(env("AGENT_ID"), client("GATEWAY_URL"),
+                                        json.loads(env("ISSUERS")), offers=json.loads(env("OFFERS")))
+        if role == "partner-supplier":
+            return partner_agent.supplier_app(me)
+        return partner_agent.buyer_app(
+            me, env("PEER_ID"), client("SUPPLIER_URL"), client("SERVICE_URL"))
     sys.exit(__doc__)
 
 

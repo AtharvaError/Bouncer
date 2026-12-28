@@ -61,6 +61,21 @@ The "without" side is a comparison we built: the demo sends the same decision st
 
 Every result under "The evidence" is read back from records made by the agents, the gateway and the purchase service. "Attempted blocked value" is the total of payment requests the gateway refused. It is not money saved.
 
+## Two companies, one payment
+
+The second page shows what happens when agents from different companies trade. In 90 seconds:
+
+1. **Order ₹9,000.** The page says "Waiting for a person".
+2. **Sign in as the Office assistant** and try to approve. The gateway refuses.
+3. **Sign in as the Finance approver** and approve. Nothing is paid yet.
+4. **Northwind withdraws access.** Then choose **Agent pays now**. The approved payment stops at the final check.
+5. **Explain** the refusal. The records end with "No purchase was recorded."
+6. **Start a fresh run**, order ₹9,000, approve and pay. This time it goes through, once.
+
+The sign-in codes are in the window that started the demo.
+
+The agents on this page follow fixed steps, not an AI model. The AI here only summarizes records. Its answer is dropped if it cites a record that does not exist, contradicts the decision, adds numbers or guesses at bad intent.
+
 ## How it is built
 
 Python, FastAPI, SQLite and the `cryptography` library. The AI model runs locally through Ollama. The web page uses no framework. Automated tests cover forged signatures, replays, expiry, limits, simultaneous requests, revocation and going around the gateway.

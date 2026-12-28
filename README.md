@@ -37,6 +37,20 @@ Under "The evidence", the page shows what each program recorded for that run: th
 
 **Demo only:** the money, bank and companies are simulated. The sandbox is vulnerable on purpose. "Replay" has the agent resend its own request, standing in for someone who copied it. "Attempted blocked value" adds up the payment requests the gateway refused; it is not money saved.
 
+## Two companies
+
+Open **See two companies trade** on the demo page, or http://127.0.0.1:8700/partners. Demo Startup's agent buys laptops from Northwind Parts' agent.
+
+1. Each company signs a passport for its own agent. The agents check each other's passports and prove they hold the matching keys.
+2. They ask for two rights, "buy" and "read invoices". Only "buy" is granted, because Northwind's policy does not allow the other.
+3. Up to ₹5,000 is paid automatically. Up to ₹10,000 needs a person. Anything more is refused.
+4. After approval, the agent comes back to pay, and the gateway checks everything again. If either company has ended its trust, nothing is paid.
+5. **Explain** shows the records behind a decision. If Ollama is running, a local AI adds a short summary. It cannot approve, pay or change a policy.
+
+**Sign-in codes** for the approver and the office assistant are printed in the window that started the demo, and change each time it starts. Only the approver can approve.
+
+**Start a fresh run** issues new passports, restores trust and policy, and keeps the history. To clear everything, close the demo and start it again.
+
 ## What to read
 
 - [SUBMISSION.md](SUBMISSION.md): the problem, what we built and what is pretend
@@ -87,6 +101,10 @@ Any error while deciding is a denial.
 | `bouncer/showcase.py`, `showcase.html` | The judges' demo page |
 | `bouncer/brain.py` | The agent's AI model, and its scripted stand-in |
 | `bouncer/trace.py` | Run IDs and the agents' event records, for the evidence view |
+| `bouncer/partner_gateway.py` | Two companies: sessions, orders, approval, final check |
+| `bouncer/passport.py`, `partner_agent.py` | Signed passports, and the two companies' agents |
+| `bouncer/analyst.py` | Rules and explanations over the records, plus the optional AI summary |
+| `bouncer/partner_demo.py`, `partners.html` | The two-company demo page |
 | `bouncer/protocol.py` | Message formats, signing, handshake verification |
 | `bouncer/gateway.py` | Registry, sessions, policy, audit, admin API |
 | `bouncer/purchase_service.py` | Protected mock service |

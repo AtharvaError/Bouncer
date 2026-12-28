@@ -30,6 +30,20 @@ The first two sections cover the hackathon demo. The SaaS foundation is covered 
 13. **The agents' event records are self-reported.** They are kept in memory, unsigned, and readable by any local program. They contain no keys, signatures or session IDs. The gateway's audit log is the record of the decision.
 14. **The demo program is trusted.** It starts every other program and creates their passwords, so it could reach all of them. The sandbox gets only its own database and password.
 
+## The two-company demo
+
+**Trust setup.** At startup the demo creates one signing key per company and gives each side the other's public key. This is trust set up locally. It does not verify that a company legally exists, and it follows no passport or identity standard.
+
+**What is checked at payment.** Both passports (signature when registered, then status and expiry), both companies' trust in each other, the session, the granted right, both current policies, the amount, the 24-hour total, and an unused approval for exactly this order. Any error denies.
+
+15. **The demo program holds both companies' keys** and all access codes, so it could act as anyone. Real companies would each keep their own.
+16. **Access codes are simple.** They are sent over plain HTTP on this computer, with no lockout, expiry or second factor. The demo page keeps the code in memory until you sign out or reload.
+17. **The company buttons need no sign-in.** Anyone who can open the demo page can press "withdraw", "revoke" or "change policy". The gateway itself does require each company's administrator code.
+18. **A slow purchase service blocks the gateway** for up to 3 seconds per order. It is a deliberate trade: a withdrawal lands before or after a payment, never during one.
+19. **Money already sent is not recalled.** Withdrawal stops the next payment.
+20. **The analyst's two rules are simple.** They find attempts after withdrawal, and three different over-limit orders in five minutes. They miss everything else and say nothing about intent.
+21. **The AI summary can be wrong** in ways the checks do not catch. It receives only fixed terms: no names, items, amounts, codes or real IDs.
+
 ## SaaS foundation
 
 Built in: each query is limited to one company; passwords are hashed with scrypt; login and gateway keys are stored only as hashes; gateways send their key over HTTPS only, except to the same computer; anything without a rule is stopped.
