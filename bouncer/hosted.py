@@ -13,6 +13,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from functools import partial
 
 import httpx
 import uvicorn
@@ -24,7 +25,7 @@ from . import serve, showcase
 from .core.trace import send_run
 from .lab import demo as lab_demo
 from .partners import demo as partner_demo
-from .web import page
+from .web import PAGES, page
 
 COOKIE = "bouncer_visitor"
 MAX_VISITORS = int(os.environ.get("BOUNCER_VISITORS", "15"))
@@ -166,17 +167,8 @@ def create_app(visitors: Visitors | None = None) -> FastAPI:
                                 samesite="lax")
         return response
 
-    @app.get("/")
-    def home(request: Request):
-        return welcome(request, "showcase.html")
-
-    @app.get("/partners")
-    def partners(request: Request):
-        return welcome(request, "partners.html")
-
-    @app.get("/lab")
-    def lab(request: Request):
-        return welcome(request, "lab.html")
+    for path, name in PAGES.items():
+        app.get(path)(partial(welcome, name=name))
 
     @app.get("/health")
     def health():

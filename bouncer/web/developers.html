@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developers | Bouncer</title>
+<style>/*base.css*/
+/*scene.css*/
+body{background:#fff}
+#main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,46%)}
+#doc{padding:28px clamp(18px,3.6vw,56px) 60px;display:grid;gap:34px;align-content:start;grid-template-columns:minmax(0,680px);justify-content:end}
+#doc h1{font-size:32px;line-height:38px}#doc section{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}#doc h2{font-size:20px}
+#doc pre{background:#f6f3ec;color:var(--ink);border:1px solid var(--line)}#doc pre .cut{background:var(--red-bg)}#doc pre .add{background:var(--green-bg)}#doc pre .cut::before{content:"- ";color:var(--red)}#doc pre .add::before{content:"+ ";color:var(--green)}
+#side{background:#221e1a;color:#f3ebdd;position:sticky;top:59px;height:calc(100dvh - 59px);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0}#side .soft{color:#c4b8a6}
+#kinds{display:flex;gap:2px;padding:10px 16px 0;border-bottom:1.5px solid #57504a;flex-wrap:wrap}#kinds button{background:none;border:0;box-shadow:none;border-radius:0;color:#c4b8a6;padding:0 12px;border-bottom:3px solid transparent}#kinds button[aria-selected=true]{color:#fff;border-color:#f0c24c;font-weight:600}@media(hover:hover){#kinds button:hover{background:#38322d!important}}
+#file{display:flex;gap:10px;align-items:center;padding:10px 16px;font-size:14px;flex-wrap:wrap}#file code{flex:1;font:13.5px/20px var(--code);overflow-wrap:anywhere}
+#side pre{border-radius:0;background:none;margin:0;overflow:auto;min-height:0}#source{border-bottom:1.5px solid #57504a}
+#answer{padding:12px 16px 16px;display:grid;gap:10px;max-height:46dvh;overflow:auto;background:#1a1714}#answer{grid-auto-rows:max-content}#answer pre{padding:0}#answer pre span{padding:0}#side button:not([role=tab]){background:#38322d;color:#f3ebdd;border-color:#8d8375;box-shadow:0 2px 0 #8d8375}#side button.go{background:#f0c24c!important;color:var(--ink)!important;border-color:#f0c24c!important;box-shadow:0 2px 0 #a37e1f!important}#side :focus-visible{outline-color:#8fb2f0}
+.trail{display:grid;gap:4px;font-size:14.5px}.trail li{display:flex;gap:9px}.trail .t-green{color:#8fd6a1}.trail .t-red{color:#ff9d90}.trail .t-amber{color:#f0c24c}.trail .t-blue{color:#a9c4f5}.trail .t-purple{color:#cbb6f5}
+.holds{width:100%;border-collapse:collapse}.holds th,.holds td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}.holds th{font-size:14px;color:var(--soft)}
+@media(max-width:940px){#main{display:block}#doc{padding:20px 14px 28px;grid-template-columns:minmax(0,1fr)}#side{position:static;height:auto;display:block}#side pre{max-height:360px}#answer{max-height:none}#kinds button{flex:1 1 45%}}
+</style>
+</head>
+<body data-page="/developers">
+<main id="main"><article id="doc"></article><section id="side" aria-label="Working example"><div id="kinds" role="tablist" aria-label="Framework"></div><div id="file"></div><pre id="source" tabindex="0"></pre><div id="answer"></div></section></main>
+<script>/*app.js*/
+/*scene.js*/
+/*developers.js*/</script>
+</body>
+</html>

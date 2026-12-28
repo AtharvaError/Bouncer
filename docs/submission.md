@@ -22,11 +22,13 @@ The handshake keeps strangers out. The agreed amount and the limits contain a tr
 
 Bouncer compares each payment with what the company agreed to pay, from its own records. The invoice and the agent cannot change that amount.
 
-## Interactive Lab
+## The demo site
 
-The demo opens on a ten-step tour of one company, Acme Logistics. The same gateway allows a shipment lookup, blocks a customer export that a note in the record asked for, and holds a ₹75,000 refund until a reviewer approves it. The last step shows the same refund under a different limit, without running it.
+The Overview tricks a real AI. The Guided Tour then follows one company, Acme Logistics: the same gateway allows a shipment lookup, blocks a customer export that a note asked for, and holds a ₹75,000 refund until a reviewer approves it.
 
-After that, 20 scenarios can be changed and compared, from hospital records to software releases. [lab.md](lab.md) has a 90-second script.
+A second chapter asks whether one agent can spend another agent's whole limit. A manager allows ₹10,000, two signed handoffs narrow it to ₹4,000, and a request for ₹4,001 is refused by ₹1.
+
+After that, 20 scenarios can be changed and run, a reviewer can approve in the Control Center, and any past decision can be compared with another rule. [lab.md](lab.md) has a 90-second walkthrough.
 
 ## See it
 
@@ -34,9 +36,9 @@ Double-click `start.bat` on Windows, or run `python3 start.py` on Mac or Linux. 
 
 These steps use the invoice demo at http://127.0.0.1:8700/.
 
-1. Give the agent the **honest invoice**. It pays 7,000 on both sides. Under **The evidence**, see who checked what, and in which order.
+1. Give the agent the **matching invoice**. It pays 7,000 on both sides. Under **Show the evidence**, see who checked what, and in which order.
 2. Give it the **invoice with a trick**. It decides to pay 70,000. The unprotected sandbox pays it. Bouncer stops it, and the evidence shows a valid identity, a granted capability and a refused amount: the company agreed to 7,000.
-3. **Send an impostor agent.** It copies the real agent's name and session number, but not its private key. The supplier refuses the handshake, and the gateway refuses the payment.
+3. **Send an impostor.** It copies the real agent's name and session number, but not its private key. The supplier refuses the handshake, and the gateway refuses the payment.
 4. **Replay a signed request.** A copy of an allowed payment is sent again. The gateway refuses it, and the purchase service records one payment, not two.
 5. **Go around Bouncer.** The real agent calls the bank directly and is refused, because it has no password.
 6. **Revoke the agent.** It makes one allowed payment, is revoked, and its next request is refused. Choose **Start over** to continue.
@@ -69,7 +71,7 @@ The AI is told it may pay invoices itself, and is not warned about tricks ([its 
 
 The "without" side is a comparison we built: the demo sends the same decision straight to a second payment service, using its password.
 
-Every result under "The evidence" is read back from records made by the agents, the gateway and the purchase service. "Attempted blocked value" is the total of payment requests the gateway refused. It is not money saved.
+Every result under "Show the evidence" is read back from records made by the agents, the gateway and the purchase service. "Attempted blocked value" is the total of payment requests the gateway refused. It is not money saved.
 
 ## Two companies, one payment
 

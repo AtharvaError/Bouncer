@@ -44,7 +44,7 @@ The first two sections cover the hackathon demo. The SaaS foundation is covered 
 20. **The analyst's two rules are simple.** They find attempts after withdrawal, and three different over-limit orders in five minutes. They miss everything else and say nothing about intent.
 21. **The AI summary can be wrong** in ways the checks do not catch. It receives only fixed terms: no names, items, amounts, codes or real IDs.
 
-## The Interactive Lab
+## The tour, Playground and Control Center
 
 See [lab.md](lab.md#known-limits) for its limits. Its gateway, tools and agent are three separate programs. Each run has its own records, rules, agent keys and clock. The controls that change rules, trust or time need a password that only the page's own program has.
 
@@ -66,7 +66,7 @@ Not ready for real customers. Known gaps:
 
 1. **Not hosted.** The server listens on this computer only. It needs HTTPS, hosting, backups and monitoring.
 2. **Whoever controls the cloud controls the rules.** A compromised cloud could add an agent or raise limits on every customer's gateway. Rules are not signed by the customer.
-3. **Revocation takes up to about 2 seconds**, or up to 30 if the gateway has lost contact. After that it stops everything.
+3. **Revocation takes about 2 seconds** to reach the installable gateway, longer on an overloaded computer, or up to 30 if the gateway has lost contact. After that it stops everything.
 4. **One gateway per company.** Replay protection and 24-hour totals live in its local database. Deleting that file resets both.
 5. **Accounts are basic.** No email verification, password reset, two-factor login, team invitations or roles. Sign-up has no abuse protection, and it reveals whether an email is registered. Failed logins can lock an email out for 15 minutes.
 6. **Agent keys are unencrypted files.** On Windows they rely on the folder's permissions.

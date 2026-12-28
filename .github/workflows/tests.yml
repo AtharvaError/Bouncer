@@ -83,4 +83,4 @@ jobs:
         run: |
           PORT=8800 python -m bouncer.hosted &
           curl --fail --silent --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8800/health
-          curl --fail --silent http://127.0.0.1:8800/lab | grep -q "Bouncer Interactive Lab"
+          curl --fail --silent http://127.0.0.1:8800/tour | grep -q "When agents work together"

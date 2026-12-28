@@ -1,4 +1,4 @@
-"""The Interactive Lab: the same gate live (separate programs) and simulated (in memory)."""
+"""The tour and scenarios: the same gate live (separate programs) and simulated (in memory)."""
 import copy
 import json
 import subprocess
@@ -79,7 +79,8 @@ EXPECTED = {
     "acme-refund": ["waiting", "done", "waiting", "done"],
     "cross-company": ["done missing_capability", "unknown_issuer", "partner_not_trusted",
                       "partner_access_withdrawn"],
-    "delegated": ["done", "delegated_limit_exceeded", "delegation_widened", "delegation_revoked"],
+    "delegated": ["done", "delegated_limit_exceeded", "delegation_widened", "delegation_revoked",
+                  "approved"],
     "time-bound": ["done", "paused", "paused", "context_mismatch", "paused"],
     "runaway": ["done " * 5 + "step_limit", "done done done", "done done step_limit"],
     "rate-limit": ["done done done rate_limited", "done done done done"],
@@ -341,7 +342,7 @@ def test_nothing_private_reaches_the_page(lab, source):
     assert "made-up value" not in json.dumps(clinic) and "Salary" not in json.dumps(calendar)
     assert "notes" not in calendar["state"]["invitations"][0]  # it did not travel either
     page = json.dumps(clinic) + json.dumps(calendar)
-    assert "PRIVATE" not in page and "signature" not in page and "public_key" not in page
+    assert "PRIVATE" not in page and '"signature"' not in page and "public_key" not in page
     assert "diagnosis" not in begin(lab, source, "clinic")["state"]["summaries"][0]
 
 

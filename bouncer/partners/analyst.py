@@ -244,10 +244,14 @@ def check_reading(raw: str, focus: dict, ids: dict[str, str]) -> Reading:
 
 
 def read_with_ai(events: list[dict], focus: dict, ask=ask_ollama) -> dict:
+    return read_chain(related(events, focus), focus, ask)
+
+
+def read_chain(chain: list[dict], focus: dict, ask=ask_ollama) -> dict:
     """An AI reading, or the reason there is none. The caller always has `explain` to show."""
     if ask is ask_ollama and (brain.GROQ_KEY or not brain.model_ready()):
         return {"source": "rules", "note": "No local AI model is running"}
-    records, ids = prompt_records(related(events, focus), focus)
+    records, ids = prompt_records(chain, focus)
     try:
         reading = check_reading(ask(records), focus, ids)
     except ValidationError:

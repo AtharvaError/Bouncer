@@ -40,6 +40,8 @@ TOOLS: dict[str, dict] = {
                    "amount": AMOUNT}},
     "order:cancel": {"title": "Cancel an order", "service": "Order book", "kind": "write",
                      "book": "cancellations", "fields": {"order_id": T("Order")}},
+    "delivery:read": {"title": "Look up a delivery", "service": "Delivery desk", "kind": "read",
+                      "book": "deliveries", "key": "order_id", "fields": {"order_id": T("Order")}},
     "invoice:pay": {
         "title": "Pay an invoice", "service": "Payments", "kind": "write", "book": "payments",
         "fields": {"supplier": T("Supplier"), "invoice": T("Invoice"), "amount": AMOUNT}},

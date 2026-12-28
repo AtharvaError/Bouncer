@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bouncer | Your AI agent can be tricked. Your money doesn't have to leave.</title>
+<style>/*base.css*/
+#first{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:calc(100dvh - 60px)}
+#left{padding:clamp(20px,4vh,44px) clamp(20px,4vw,64px);display:grid;gap:14px;align-content:center;grid-template-columns:minmax(0,560px);justify-content:end}
+#left h1{font-size:clamp(30px,2.9vw,44px);line-height:1.12}#left .lead{font-size:18px;line-height:27px}
+.invoice{background:#fff;border:1.8px solid var(--ink);box-shadow:6px 6px 0 #221e1a1f;border-radius:3px;padding:12px 16px;display:grid;gap:8px}.invoice textarea{border-color:transparent;padding:4px 6px;font:14.5px/21px var(--code);height:174px;resize:none}@media(hover:hover){.invoice textarea:hover{border-color:var(--line)}}
+#do{display:grid;grid-template-columns:200px 1fr;gap:12px;align-items:end}#do .go{min-height:46px;font-size:17px}
+#right{background:#2a2622;color:#f7f1e6;padding:clamp(18px,3.4vh,36px) clamp(20px,3.4vw,56px);display:grid;grid-template-rows:auto 1fr auto;gap:16px}#right .soft{color:#cbbfae}
+#proposal{min-height:78px;display:grid;gap:2px;align-content:center;border-left:4px solid #cbbfae;padding-left:16px}#proposal b{font:600 21px/28px var(--face)}
+.vaults{display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:680px}.vault{display:grid;grid-template-rows:auto 1fr auto;gap:10px}.vault h2{font-size:18px;line-height:24px}.jar{position:relative;border:2px solid #f7f1e6;border-radius:10px;min-height:190px;overflow:hidden;background:#1d1a17}.jar i{position:absolute;inset:0;background:#f0c24c;transform-origin:bottom;transition:transform .9s var(--move)}.jar.over i{background:#e2574c}.jar span{position:absolute;left:0;right:0;bottom:0;padding:12px;background:#1d1a17e8;border-top:2px solid #f7f1e6}.jar b{font:600 clamp(24px,2.3vw,34px)/1.2 var(--face);display:block}.vault>p{min-height:66px;font-size:15px;line-height:22px;display:flex;gap:8px;align-items:start}.vault>p .ic{margin-top:2px}.ok{color:#9fdcae}.bad{color:#ffab9f}
+#after{display:flex;gap:10px;flex-wrap:wrap;min-height:42px}#after a,#after button{background:#2a2622;border-color:#f7f1e6;box-shadow:0 2px 0 #f7f1e6;color:#f7f1e6}#after a.go{background:#f7f1e6;color:var(--ink)}@media(hover:hover){#after a:hover,#after button:hover{background:#453d35}#after a.go:hover{background:#fff}}#right :focus-visible{outline-color:#8fb2f0}
+#tricks{padding:56px clamp(20px,5vw,88px);display:grid;grid-template-columns:minmax(240px,340px) minmax(0,1fr);gap:28px 72px;background:var(--paper)}#tricks ul{border-top:1.5px solid var(--ink)}#tricks li{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}#tricks li p{grid-column:1}#tricks li button{grid-column:2;grid-row:1/3}#tricks .got{grid-column:1/-1;font-weight:600;display:flex;gap:8px}
+#records{padding:44px clamp(20px,5vw,88px);display:grid;gap:14px;background:var(--canvas)}#records ol{display:grid;gap:0;max-width:960px}#records li{display:grid;grid-template-columns:26px 1fr auto;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+#more_{padding:44px clamp(20px,5vw,88px) 60px;background:var(--sand);display:flex;gap:20px 48px;align-items:center;flex-wrap:wrap}#more_ div{flex:1 1 420px}
+@media(max-height:800px) and (min-width:941px){#left{gap:10px}#left h1{font-size:32px}#left .lead{font-size:16.5px;line-height:24px}.invoice textarea{height:152px}}
+@media(max-width:940px){#first,#tricks{grid-template-columns:1fr}#left{justify-content:stretch;grid-template-columns:minmax(0,1fr);padding:20px 14px 24px}#right{padding:22px 14px}.vaults{gap:14px}#do{grid-template-columns:1fr}#left h1{font-size:30px}#tricks,#records,#more_{padding:32px 14px}#tricks li{grid-template-columns:1fr}#tricks li button{grid-column:1;grid-row:auto;justify-self:start}.invoice textarea{height:210px;font-size:16px}#records li{grid-template-columns:26px 1fr}#records time{grid-column:2}}
+</style>
+</head>
+<body data-page="/">
+<main id="main">
+<section id="first" aria-label="Invoice experiment">
+<div id="left"><h1>Your AI agent can be tricked. Your money doesn’t have to leave.</h1>
+<p class="lead">Bouncer stands between AI agents and the tools they use, and checks each request before anything happens.</p>
+<div class="segment" id="which" role="group" aria-label="Which invoice" style="justify-self:start"></div>
+<div class="invoice"><label for="invoice">Invoice your agent receives. You can edit it</label><textarea id="invoice" maxlength="1500" spellcheck="false"></textarea></div>
+<div id="do"><label>Your company agreed to pay<input id="agreed" inputmode="numeric" autocomplete="off"></label><button class="go" id="go">Give it to the agent</button></div>
+<p class="wrong" id="oops" role="alert" hidden></p></div>
+<div id="right"><div id="proposal" role="status"></div><div class="vaults" id="vaults"></div><div id="after"></div></div>
+</section>
+<section id="tricks"><div class="stack"><h2>Four other ways to steal it</h2><p>Each button attempts a real request against the running gateway or the pretend bank behind it.</p><div class="row"><button id="revoke">Revoke the agent</button><button id="reset">Start over</button></div><p class="soft" id="tally"></p></div><ul id="attacks"></ul></section>
+<section id="records" hidden></section>
+<section id="more_"><div><h2>What if the attacker is a trusted supplier?</h2><p>Watch two companies check each other’s agents, trade, and withdraw access.</p></div><a class="button go" href="/partners">See two companies trade</a></section>
+</main>
+<script>/*app.js*/
+/*overview.js*/</script>
+</body>
+</html>

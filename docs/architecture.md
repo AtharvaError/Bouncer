@@ -29,7 +29,7 @@ sequenceDiagram
     Note over G: Every decision is recorded
 ```
 
-The approval step works in the Interactive Lab and the two-company demo. The gateway companies can install today does not have it yet. See [security.md](security.md).
+The approval step works in the demo site and the two-company demo. The gateway companies can install today does not have it yet. See [security.md](security.md).
 
 ## The invoice demo, step by step
 
@@ -58,7 +58,7 @@ Any error while deciding is a denial.
 | [`bouncer/core`](../bouncer/core) | Shared by everything: signed messages, passports, rules, records |
 | [`bouncer/product`](../bouncer/product) | What a company would install: the dashboard (`cloud.py`) and the gateway (`edge.py`) |
 | [`bouncer/sdk.py`](../bouncer/sdk.py), [`cli.py`](../bouncer/cli.py) | The Python SDK for agents, and the `bouncer` command |
-| [`bouncer/lab`](../bouncer/lab) | The Interactive Lab: rules engine, 18 pretend tools, 20 scenarios |
+| [`bouncer/lab`](../bouncer/lab) | The tour, Playground and Control Center: rules engine, 18 pretend tools, 20 scenarios, shared workspace |
 | [`bouncer/invoice`](../bouncer/invoice) | The invoice demo: AI agent, first gateway, mock purchase service, measurement |
 | [`bouncer/partners`](../bouncer/partners) | The two-company demo: passports, approval, final check, analyst |
 | [`bouncer/web`](../bouncer/web) | All pages. Shared CSS and JavaScript are placed inside each page |

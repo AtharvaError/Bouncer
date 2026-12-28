@@ -22,9 +22,11 @@ code{font:13px/20px Consolas,"Cascadia Mono",monospace}
 @media(min-width:760px){.cards{grid-template-columns:1fr 1fr;align-items:start}}
 @media(min-width:1000px){main{grid-template-columns:minmax(0,7fr) minmax(0,5fr)!important}.wide{grid-column:1/-1}}
 @media(max-width:480px){.lead{font-size:32px;line-height:38px}.intro{padding:8px 12px 16px}}
+:root{--bg:#f7f1e6;--surface:#fffdf8;--ink:#221e1a;--soft:#5c544b;--muted:#5c544b;--line:#d9cfbf;--gate:#8b8071;--ok:#1d7146;--stop:#b52d25}button{border-color:var(--ink)}button:hover{background:#f3ead9}
+.site{position:sticky;top:0;z-index:5;background:#fffdf8;border-bottom:1.5px solid var(--line);display:flex;align-items:center;gap:0 20px;padding:0 20px;flex-wrap:wrap}.site .name{display:flex;gap:8px;align-items:center;font:600 21px/58px var(--sign);text-decoration:none}.site svg{width:28px;fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round}.site path+path{stroke:var(--stop)}.site nav{display:flex;flex-wrap:wrap}.site nav a{padding:0 11px;line-height:58px;text-decoration:none;color:var(--soft)}.site nav a:hover{color:var(--ink)}.intro{padding-top:28px}@media(max-width:940px){.site{position:static;padding:0 12px 8px}.site nav{flex-basis:100%}.site nav a{line-height:44px;padding:0 14px 0 0}button{min-height:44px}}
 </style></head><body>
-<header class="bar"><h1>Bouncer</h1><p class="small"><a href="/">Invoice trick demo</a></p></header>
-<div class="intro"><h2 class="lead">A person said yes. Then the other company said no</h2><p>Demo Startup’s agent buys laptops from Northwind Parts’ agent. Approval is not the end: Bouncer checks everything again just before the money moves. Every purchase is simulated.</p></div>
+<header class="site"><a class="name" href="/"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M6 22V4M26 22V12M3 22h26"/><path d="M6 13h21"/></svg>Bouncer</a><nav aria-label="Main"><a href="/">Overview</a><a href="/tour">Guided Tour</a><a href="/playground">Playground</a><a href="/control">Control Center</a><a href="/investigations">Investigations</a><a href="/developers">Developers</a></nav></header>
+<div class="intro"><h1 class="lead">A person said yes. Then the other company said no</h1><p>Demo Startup’s agent buys laptops from Northwind Parts’ agent. Approval is not the end: Bouncer checks everything again just before the money moves. Every purchase is simulated.</p></div>
 <main>
 <p id="problem" class="stop wide" role="alert" hidden></p>
 <section class="panel wide"><div class="top" style="margin:0"><div><h2>Who the agents are</h2><p class="muted small">Each company signs a passport for its own agent. Each side’s list of trusted companies was set up by hand for this demo</p></div><button id="fresh">Start a fresh run</button></div>

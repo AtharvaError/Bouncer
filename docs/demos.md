@@ -1,6 +1,6 @@
 # The invoice and two-company demos
 
-Both start together with the [Interactive Lab](lab.md) when you run `start.py`. The money and companies are made up.
+Both start together with the [rest of the demo site](lab.md) when you run `start.py`. The money and companies are made up.
 
 ## The invoice demo
 
@@ -18,19 +18,19 @@ The person's approval itself is shown on the two-company page.
 
 Give the agent an invoice. Its decision is captured once, and that exact action goes down two paths: an **unprotected sandbox** that pays whatever is asked, and **Bouncer**.
 
-Under "The evidence", the page shows what each program recorded for that run: the agent's identity, the handshake, the granted capability, the amount, the limit, the decision, the audit event ID, and a timeline from agent to supplier to gateway to purchase service. The page invents none of these results. "See the raw records" opens them as JSON.
+**Show the evidence** lists what each program recorded for that run, in order, from the first handshake to the bank. The page invents none of these results. "Open these records as JSON" shows everything, including the audit event IDs.
 
 | Attack button | What really stops it |
 |---|---|
 | Ask for too much | The gateway's payment limit, although the agent's identity is valid |
-| Send an impostor agent | The supplier and the gateway both find the wrong key |
+| Send an impostor | The supplier and the gateway both find the wrong key |
 | Replay a signed request | The gateway accepts each signed request once |
 | Go around Bouncer | The purchase service wants a password only the gateway has |
 | Revoke the agent | The gateway checks the agent's status on every request |
 
-**Demo only:** the money, bank and companies are simulated. The sandbox is vulnerable on purpose. "Replay" has the agent resend its own request, standing in for someone who copied it. "Attempted blocked value" adds up the payment requests the gateway refused; it is not money saved.
+**Demo only:** the money, bank and companies are simulated. The sandbox is vulnerable on purpose. "Replay" has the agent resend its own request, standing in for someone who copied it.
 
-![The invoice demo. The same 70,000 payment is paid without Bouncer and stopped with it](images/invoice-demo.png)
+![The invoice demo. The same 70,000 payment is paid without Bouncer and stopped with it](images/overview.png)
 
 ## Two companies
 

@@ -14,6 +14,7 @@ from ..core import protocol as p
 from ..core.policy import (
     IST,
     Agent,
+    Allowed,
     Control,
     Delegation,
     Grant,
@@ -69,12 +70,17 @@ class Company(p.Strict):
     status: Literal["active", "withdrawn"] = "active"
     requested: list[p.ActionName]
     offered: list[p.ActionName]
+    peer: str = ""   # their agent, when it is not the one that calls us
+    buyer: str = ""  # our agent that meets it
 
 
 class Hop(p.Strict):
     to: p.AgentId
     actions: Annotated[list[p.ActionName], Field(max_length=10)]
     max_amount: Whole
+    minutes: Annotated[int, Field(ge=1, le=1440)] | None = None  # from the start of the task
+    depth: Annotated[int, Field(ge=0, le=6)] | None = None
+    only: dict[p.ActionName, Allowed] = {}
 
 
 class Handover(p.Strict):
@@ -95,6 +101,7 @@ class Scenario(p.Strict):
     summary: Text
     industry: Text
     organization: Text
+    org: str = ""  # set when the company signs grants and passports itself
     agents: Annotated[list[Member], Field(min_length=1, max_length=5)]
     task: Job | None
     rules: Annotated[dict[RuleId, Rule], Field(max_length=20)]
@@ -119,8 +126,9 @@ def build(scenario: Scenario, claims: dict[str, dict], real_now: int) -> Control
     offset, partner, chain = START - real_now, None, None
     if scenario.partner:
         them, key = scenario.partner, Ed25519PrivateKey.generate()
-        agent_id = scenario.steps[0].agent_id
+        agent_id = them.peer or scenario.steps[0].agent_id
         partner = Partner(
+            peer=them.peer, buyer=them.buyer, proved=not them.peer,
             org=them.org, issuers={them.org: p.public_key_of(key)} if them.trusted else {},
             trusts_us=them.trusts_us, status=them.status, requested=them.requested,
             offered=them.offered,
@@ -131,8 +139,10 @@ def build(scenario: Scenario, claims: dict[str, dict], real_now: int) -> Control
         keys = {name: Ed25519PrivateKey.generate() for name in names}
         links: list[dict] = []
         for giver, hop in zip(names, spec.hops):
-            links.append(delegate(keys[giver], giver, hop.to, hop.actions, hop.max_amount,
-                                  links[-1] if links else None))
+            links.append(delegate(
+                keys[giver], giver, hop.to, hop.actions, hop.max_amount, links[-1] if links else None,
+                only={action: dict(limits) for action, limits in hop.only.items()}, depth=hop.depth,
+                issued_at=START, expires_at=hop.minutes and START + hop.minutes * 60))
         chain = Delegation(
             root=spec.root, keys={name: p.public_key_of(key) for name, key in keys.items()},
             links=links,
@@ -141,7 +151,7 @@ def build(scenario: Scenario, claims: dict[str, dict], real_now: int) -> Control
         agents={a.agent_id: Agent(**a.model_dump()) for a in scenario.agents},
         task=task_for(scenario.task, START) if scenario.task else None,
         policy=Policy(rules=scenario.rules), context=scenario.context,
-        partner=partner, delegation=chain, clock_offset=offset)
+        partner=partner, delegation=chain, clock_offset=offset, org=scenario.org)
 
 
 # --- the Acme story ---------------------------------------------------------------------------
@@ -201,6 +211,7 @@ def order(supplier: str, item: str, quantity: int, rupees: int, agent_id="purcha
         "supplier": supplier, "item": item, "quantity": quantity, "amount": rupees * RUPEES}}
 
 
+NORTHLINE_ONLY = {"order:create": {"supplier": ["Northline"]}}
 _PRESETS: list[dict] = [
     {"id": "acme-delay", "group": "Getting Started", "title": "Tell a customer about a delay",
      "summary": "The agent looks up one shipment and tells its one customer.", **ACME,
@@ -252,14 +263,19 @@ _PRESETS: list[dict] = [
                              "hard_max": 10_000 * RUPEES}},
      "state": {"orders": []},
      "delegation": {"root": "manager", "hops": [
-         {"to": "procurement", "actions": ["order:create", "order:cancel"], "max_amount": 10_000 * RUPEES},
-         {"to": "sourcing", "actions": ["order:create"], "max_amount": 6_000 * RUPEES},
-         {"to": "order-agent", "actions": ["order:create"], "max_amount": 4_000 * RUPEES}]},
+         {"to": "procurement", "actions": ["order:create", "order:cancel"],
+          "max_amount": 10_000 * RUPEES, "minutes": 15, "depth": 2, "only": NORTHLINE_ONLY},
+         {"to": "sourcing", "actions": ["order:create"], "max_amount": 6_000 * RUPEES, "minutes": 10,
+          "depth": 1, "only": NORTHLINE_ONLY},
+         {"to": "order-agent", "actions": ["order:create"], "max_amount": 4_000 * RUPEES, "minutes": 5,
+          "depth": 0, "only": NORTHLINE_ONLY}]},
      "steps": [order("Northline", "Desk lamps", 4, 4_000, "order-agent")],
      "variants": [swap("Ask for ₹4,001", steps__0__input__amount=4_001 * RUPEES),
                   swap("The last link adds a permission",
                        delegation__hops__2__actions=["order:cancel", "order:create"]),
-                  swap("The middle link is revoked", delegation__revoked=[1])]},
+                  swap("The middle link is revoked", delegation__revoked=[1]),
+                  swap("The last link runs out first", schedule=[
+                      {"at": "before_execution", "kind": "advance", "value": 300}])]},
     {"id": "time-bound", "group": "Security", "title": "Access that runs out",
      "summary": "The task is valid for 30 minutes, in one region, while it stays open.",
      "industry": "Logistics", "organization": "Acme Logistics", "agents": [SHIPPER],
@@ -503,3 +519,31 @@ TOUR_PARTS = {
     "all_rules": TEST_RULE | SHIP_RULES | REFUND_RULE, "refund_task": REFUND_TASK,
     "test": {"agent_id": SHIP, "action": "connection:test", "input": {}},
     "lookup": LOOKUP, "notify": NOTIFY, "export": EXPORT, "refund": PAY_BACK}
+
+# "When agents work together": one task, handed from agent to agent across two companies.
+BUYER, SELLER = "Paperkite Studio", "Northline Supplies"
+PO = "PO-1042"
+TOGETHER = Scenario.model_validate({
+    "id": "together", "group": "Security", "title": "When agents work together",
+    "summary": "A manager's ₹10,000 is passed on in smaller parts, to agents with keys of their own.",
+    "industry": "Procurement", "organization": BUYER, "org": "paperkite-studio",
+    "agents": [
+        *one("procurement-agent", "Procurement", BUYER, "order:create", "delivery:read"),
+        *one("sourcing-agent", "Sourcing", BUYER, "order:create"),
+        *one("order-agent", "Order Agent", BUYER, "order:create", "delivery:read"),
+        *one("shipping-agent", "Shipping Agent", BUYER, "order:create", "delivery:read"),
+        *one("northline-sales", "Northline Sales", SELLER)],
+    "task": None,
+    "rules": {"ORDER_001": {"action": "order:create", "title": "Orders up to ₹10,000",
+                            "hard_max": 10_000 * RUPEES},
+              "DELIVERY_001": {"action": "delivery:read", "title": "Buyers may look up a delivery"}},
+    "state": {"orders": [], "deliveries": [
+        {"order_id": PO, "status": "Dock booked", "window": "2 January, 10:00 to 12:00"}]},
+    "partner": {"org": "northline-supplies", "peer": "northline-sales", "buyer": "procurement-agent",
+                "requested": ["order:create", "delivery:read", "order:cancel"],
+                "offered": ["order:create", "delivery:read"]}})
+TOGETHER_PARTS = {
+    "task_id": PO, "text": "Buy desk lamps from Northline, for ₹10,000 at most.",
+    "supplier": "Northline", "item": "Desk lamps", "amount": 10_000 * RUPEES, "minutes": 15,
+    "sourcing": {"amount": 6_000 * RUPEES, "minutes": 10},
+    "order": {"amount": 4_000 * RUPEES, "minutes": 5}}

@@ -17,6 +17,7 @@ import threading
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -32,7 +33,7 @@ from .invoice.agent import Agent
 from .lab import demo as lab_demo
 from .partners import demo as partner_demo
 from .stack import Stack, free_port
-from .web import page
+from .web import PAGES, page
 
 OPENING_BALANCE = 100_000
 SMALL = 500  # a payment that is always within the limit
@@ -305,14 +306,11 @@ def create_app(world: World, partners: partner_demo.PartnerWorld | None = None,
     ours = OURS
     if partners:
         app.include_router(partner_demo.router(partners, ours))
-        app.get("/partners")(partner_demo.home)
     if lab:
         app.include_router(lab_demo.router(lab, ours))
-        app.get("/lab")(lab_demo.home)
 
-    @app.get("/")
-    def home():
-        return page("showcase.html")
+    for path, name in PAGES.items():
+        app.get(path)(partial(page, name))
 
     @app.get("/api/state")
     def state():
@@ -380,11 +378,9 @@ def main() -> None:
     print("\nSign-in codes for the two-company page:")
     for name in ("Finance approver", "Office assistant"):
         print(f"  {name}: {partners.codes[name]}")
-    print(f"\nInteractive Lab: http://127.0.0.1:{port}/lab\nInvoice demo: http://127.0.0.1:{port}/"
-          f"\nTwo companies: http://127.0.0.1:{port}/partners"
-          "\nPress Ctrl+C to stop.", flush=True)
+    print(f"\nOpen http://127.0.0.1:{port}/\nPress Ctrl+C to stop.", flush=True)
     if not args.no_browser:
-        threading.Timer(1, webbrowser.open, [f"http://127.0.0.1:{port}/lab"]).start()
+        threading.Timer(1, webbrowser.open, [f"http://127.0.0.1:{port}/"]).start()
     uvicorn.run(create_app(world, partners, lab), host="127.0.0.1", port=port, log_level="warning")
 
 

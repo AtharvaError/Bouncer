@@ -1,10 +1,4 @@
-// The picture. Drawn once, then moved by `paint(scene)`, which only depends on stored events.
-const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
-function h(tag,props,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props||{})){if(v==null||v===false)continue;if(k.startsWith('on'))e[k]=v;else if(k==='cls')e.className=v;else if(k in e&&k!=='list'&&typeof v!=='string')e[k]=v;else e.setAttribute(k,v===true?'':v)}e.append(...kids.flat(3).filter(x=>x!=null&&x!==false));return e}
-const ICONS={ok:'M4 13l5 5L20 6',no:'M6 6l12 12M18 6 6 18',wait:'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',info:'M12 11v6M12 7v.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',menu:'M4 7h16M4 12h16M4 17h16',play:'M8 5l11 7-11 7z',pause:'M8 5v14M16 5v14',back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',again:'M4 12a8 8 0 1 0 3-6M4 4v5h5',cut:'M5 5l14 14M9 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M9 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0M19 5 9 15'};
-const fill=(e,...kids)=>e.replaceChildren(...kids.flat(3).filter(x=>x!=null&&x!==false));
-function ic(name){const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','ic');s.setAttribute('aria-hidden','true');const p=document.createElementNS(NS,'path');p.setAttribute('d',ICONS[name]);s.append(p);return s}
-const TONE={blue:'info',green:'ok',red:'no',amber:'wait',purple:'cut'};
+// The drawings. Each is drawn once, then moved by `paint(scene)`, which only depends on stored events.
 // One flat picture on the front of each kind of tool.
 const FRONT={'Shipment API':'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8','Customer outbox':'M3 6h18v12H3zM3 7l9 7 9-7','Local outbox':'M3 6h18v12H3zM3 7l9 7 9-7','Customer records':'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M2 19c0-4 12-4 12 0M16 11a3 3 0 1 0 0-5M17 14c3 0 5 2 5 5','Clinic records':'M5 3h14v18H5zM12 7v6M9 10h6M9 17h6','Refund ledger':'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6','Payments':'M3 6h18v12H3zM3 10h18M7 15h4','Treasury account':'M3 9l9-5 9 5zM5 9v8M10 9v8M14 9v8M19 9v8M3 19h18','Order book':'M3 5h3l3 10h9l3-7H7M10 19h.01M17 19h.01','Supplier invoices':'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3','Calendar':'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4','Deployments':'M12 20V6M6 11l6-6 6 6M5 21h14','Model provider':'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4','Render API':'M3 6h13v12H3zM16 10l5-3v10l-5-3','Reports API':'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6','Local job':'M4 5h16v14H4zM7 9l3 3-3 3M12 15h5'};
 const WIDE={box:'0 0 960 700',company:[114,532],agent:[318,430],gate:[538,320],tool:[786,196],policy:[378,150],reviewer:[752,402],log:[500,546]};
@@ -42,9 +36,8 @@ const label=(id,at,dy)=>`<text id="l-${id}" x="${at[0]}" y="${at[1]+dy}"></text>
 const ring=(id,at,w=62)=>poly([pt(at,-w,-w),pt(at,w,-w),pt(at,w,w),pt(at,-w,w)],'none','ring" id="r-'+id);
 const node=(id,dy,w)=>`<g class="node" id="n-${id}">${ring(id,c[id],w)}${parts[id]}${label(id,c[id],dy)}</g>`;
 return`<g stroke="#e9e0cf" stroke-width="1" fill="none">${grid}</g>`+wire('ask',c.company,c.agent)+wire('go',c.agent,g)+wire('run',g,c.tool)+wire('rule',g,c.policy)+wire('person',g,c.reviewer)+wire('log',g,c.log)+wire('bare',c.agent,c.tool)+node('policy',70)+node('tool',76,66)+node('company',70)+node('gate',66,0)+node('agent',70)+node('reviewer',70)+node('log',62,54)+`<g id="packet" class="node" style="opacity:0"><rect rx="9" height="32" y="-16" class="o"/><text y="5"></text></g>`}
-function setUpScene(){const slim=matchMedia('(max-width:900px)');const svg=document.createElementNS(NS,'svg');svg.setAttribute('aria-hidden','true');svg.id='drawing';
-const put=()=>{AT=slim.matches?SLIM:WIDE;svg.setAttribute('viewBox',AT.box);svg.innerHTML=drawing()};put();slim.addEventListener('change',()=>{put();window.repaint&&repaint()});
-$('scene').append(svg,h('ul',{cls:'counts',id:'counts'}),h('div',{cls:'side',id:'side',hidden:true}),h('p',{cls:'caption',id:'caption'}),h('div',{cls:'shelf',id:'shelf',tabindex:0,role:'region','aria-label':'What the destination holds'}))}
+const slimScene=matchMedia('(max-width:940px)');
+function setUpScene(host,make=()=>{AT=slimScene.matches?SLIM:WIDE;return[AT.box,drawing()]},then){const svg=document.createElementNS(NS,'svg');svg.setAttribute('aria-hidden','true');svg.id='drawing';const put=()=>{if(!svg.isConnected&&svg.innerHTML){slimScene.removeEventListener('change',put);return}const[box,body]=make();svg.setAttribute('viewBox',box);svg.innerHTML=body;if(svg.isConnected)then?.()};put();slimScene.addEventListener('change',put);host.prepend(svg);return svg}
 const write=(id,text)=>{const e=$(id);if(e.textContent!==(text||''))e.textContent=text||''};
 function paint(s,still){const svg=$('drawing');svg.classList.toggle('still',!!still);const on=(id,yes)=>$('n-'+id).classList.toggle('away',!yes);
 on('gate',s.gate);on('policy',s.gate);on('log',s.gate);on('reviewer',s.reviewer);on('company',true);
@@ -59,3 +52,32 @@ if(!spot){p.style.opacity=0;return}
 const text=p.querySelector('text');if(text.textContent!==s.packet.label)text.textContent=s.packet.label;const w=Math.max(60,text.getComputedTextLength()+24),r=p.querySelector('rect');r.setAttribute('width',w);r.setAttribute('x',-w/2);
 const[,,W]=AT.box.split(' ').map(Number),x=Math.min(W-w/2-6,Math.max(w/2+6,spot[0]));p.setAttribute('class','node '+s.packet.tone);r.setAttribute('class','o '+s.packet.tone);if(p.style.opacity!=='1'){p.style.transition='none';p.style.transform=`translate(${x}px,${spot[1]}px)`;p.getBoundingClientRect();p.style.transition=''} // appear in place, do not fly in
 p.style.transform=`translate(${x}px,${spot[1]}px)`;p.style.opacity=1}
+
+// --- events to picture ----------------------------------------------------------------------------
+const SHORT={'connection:test':'Test','shipment:read':'Look up','notification:send':'Notify'};
+function packetLabel(e){const i=e.input||{},x=i.amount!=null?rupee(i.amount):i.supplier||'';return(SHORT[e.action]||toolName(e.action))+(x?' '+x:'')}
+function sceneNames(v,events){const id=[...events].reverse().find(e=>e.agent_id)?.agent_id||v.requests.at(-1)?.agent_id||v.agents[0].agent_id,a=v.agents.find(x=>x.agent_id===id)||v.agents[0],act=(v.requests.at(-1)||{}).action;
+return{company:[v.partner?company(v.partner.org):v.title&&v.organization||a.owner.split(',')[0],v.task?.by||''],agent:[a.name,a.status==='revoked'?'access revoked':a.registered===false?'not registered yet':'proposes actions'],gate:['Bouncer','holds the tool password'],tool:[D.tools[act]?.service||'Shipment API','pretend business tool'],policy:['Company rules','version '+(events.at(-1)?.policy_version??v.policy.version)],reviewer:['Reviewer','a person'],log:['Record','every decision, sealed']}}
+// Pure: the same events always give the same picture, so Back, refresh and links agree.
+function picture(events,{gate=true,names,v}){const s={gate,reviewer:false,open:false,lamp:'',packet:null,wires:[],rings:{},names};let label='',tool=null;
+for(const e of events){const[tone]=tell(e,v);s.rings={};s.wires=[];s.open=false;s.lamp=tone==='purple'?'':tone;
+if(e.action&&D.tools[e.action]&&e.action!=='connection:test')tool=D.tools[e.action].service;else if(e.action)tool=tool||D.tools[e.action]?.service;
+if(e.action&&e.type!=='agent_skipped')label=packetLabel(e);const go=(at,t=tone)=>s.packet={at,tone:t,label};
+switch(e.type){case'agent_registered':s.rings.agent='green';s.packet=null;break;case'request_received':go('agent');s.rings.agent='blue';s.lamp='';break;case'request_repeated':go('agent');break;
+case'identity_verified':case'identity_refused':go('gate');s.wires=['go'];break;
+case'policy_decided':case'checked_again':go('gate');s.wires=['go','rule'];s.rings.policy=tone;break;
+case'review_requested':case'review_refused':s.reviewer=true;go('reviewer','amber');s.wires=['person'];s.rings.reviewer='amber';break;
+case'review_approved':case'review_rejected':case'review_expired':s.reviewer=true;go('reviewer');s.wires=['person'];s.rings.reviewer=tone;break;
+case'request_paused':case'request_continued':case'request_replaced':go('gate');break;
+case'tool_called':go('door');s.open=true;s.lamp='green';s.wires=['go','run'];break;
+case'tool_answered':go('tool');s.rings.tool=e.already_done?'green':tone;s.open=true;s.wires=['go','run'];break;
+case'change_applied':{const where={revoke_agent:'agent',policy:'policy',rule:'policy',task:'company',close_task:'company',note:'tool',record:'tool',fault:'tool',exhaust:'tool',partner:'company'}[e.change];if(where)s.rings[where]='purple';s.lamp='';break}
+case'agent_skipped':s.packet=null;s.rings.agent='green';s.lamp='';break;case'run_started':s.lamp='';break}
+if(s.packet?.at==='reviewer'&&e.type==='change_applied')s.reviewer=true}
+if(tool)s.names={...s.names,tool:[tool,s.names.tool[1]]};return s}
+// A finished request, played back from its stored events. Nothing is sent.
+function openTrace(v,requestId){const ids=new Set([requestId]);for(const r of v.requests)if(r.request_id===requestId&&r.parent_id)ids.add(r.parent_id);const events=v.events.filter(e=>!requestId||ids.has(e.request_id)||(e.type==='change_applied'));if(!events.length)return;let at=events.length,timer;const stage=h('div',{cls:'scene trace'}),cap=h('p',{cls:'trace-line','aria-live':'polite'}),list=h('ol',{cls:'trace-list'}),bar=h('div',{cls:'row'});
+const show=n=>{at=n;const now=events.slice(0,at),e=now.at(-1);paint(picture(now,{names:sceneNames(v,now),v}),still());const[tone,text]=tell(e,v);fill(cap,h('span',{cls:'t-'+tone},ic(TONE[tone])),text);fill(list,events.map((x,i)=>h('li',{},h('button',{cls:'quiet','aria-current':i===at-1?'step':null,onclick:()=>{stop();show(i+1)}},h('span',{cls:'t-'+tell(x,v)[0]},ic(TONE[tell(x,v)[0]])),h('span',{},tell(x,v)[1]),h('span',{cls:'soft small'},clock(x.demo_time))))));
+fill(bar,h('button',{id:'trace-play',onclick:()=>{if(timer){stop();show(at)}else play()}},ic(timer?'pause':'again'),timer?'Pause':'Replay'),h('span',{cls:'soft small'},'Reads stored records. Nothing is sent again.'))};
+const stop=()=>{clearTimeout(timer);timer=null},play=()=>{let n=1;const step=()=>{timer=n<events.length?setTimeout(step,1000):null;show(n++)};if(still())show(events.length);else step()};
+drawer('Request path',{wide:true,onclose:stop},h('div',{cls:'trace-box'},h('div',{cls:'stack'},stage,cap,bar),list));setUpScene(stage,undefined,()=>show(at));show(at)}

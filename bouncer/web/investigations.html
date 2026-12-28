@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Investigations | Bouncer</title>
+<style>/*base.css*/
+/*scene.css*/
+#main{flex:1;display:grid;grid-template-columns:330px minmax(0,1fr);min-height:0}
+#past{border-right:1.5px solid var(--line);background:var(--paper);display:flex;flex-direction:column;position:sticky;top:59px;height:calc(100dvh - 59px)}#filters{padding:14px;display:grid;gap:8px;border-bottom:1.5px solid var(--line)}#filters .row{flex-wrap:nowrap}#past ul{overflow:auto;flex:1}#past li button{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;background:none;display:grid;grid-template-columns:20px 1fr auto;gap:0 9px;text-align:left;padding:10px 14px;line-height:21px;justify-items:start}#past li button .ic{margin-top:2px}#past li small{grid-column:2/-1;font-size:14px;color:var(--soft)}#past li [aria-current]{background:var(--blue-bg)}@media(hover:hover){#past li button:not([aria-current]):hover{background:var(--canvas)}}
+#case{padding:26px 36px 48px;display:grid;gap:26px;align-content:start;grid-template-columns:minmax(0,900px);justify-content:center}
+#case h1{font-size:30px;line-height:37px}
+.story{display:grid;gap:0;position:relative}.story li{display:grid;grid-template-columns:92px 30px 1fr;gap:0 12px;padding-bottom:16px;position:relative}.story li::before{content:"";position:absolute;left:118px;top:26px;bottom:-2px;border-left:2px solid #b9ad9a}.story li:last-child::before{display:none}.story time{color:var(--soft);font-size:14px;text-align:right;line-height:28px}.story i{width:28px;height:28px;border-radius:50%;background:#fff;border:1.8px solid currentColor;display:grid;place-items:center}.story i .ic{width:15px;stroke-width:3}.story div{padding-top:2px}
+#machine{border:2px solid var(--ink);border-radius:14px;background:#fff;overflow:hidden}#machine>.top_{padding:14px 20px;display:flex;gap:10px 18px;align-items:end;flex-wrap:wrap;border-bottom:1.5px solid var(--line)}#machine .top_ h2{flex:1 1 200px;align-self:center}#machine .top_ label{width:220px}
+.worlds{display:grid;grid-template-columns:1fr 1fr}.worlds>div{padding:20px;display:grid;gap:8px;align-content:start}.worlds>div+div{border-left:2px dashed var(--ink);background:var(--purple-bg)}.verdict{font:600 28px/34px var(--face);display:flex;gap:10px;align-items:center}.verdict .ic{width:28px;height:28px}.worlds .first{background:#fff;border:1.5px solid var(--ink);border-radius:8px;padding:8px 12px;font-size:15px}
+.empty{border:1.5px dashed #b9ad9a;border-radius:9px;padding:16px;color:var(--soft)}
+#back{display:none}
+@media(max-width:940px){#main{display:block}#past{position:static;height:auto;border:0}#past ul{overflow:visible}#past li button{min-height:44px}#case{padding:16px 14px 32px}#main.reading #past{display:none}#main:not(.reading) #case{display:none}#back{display:inline-flex}.story li{grid-template-columns:30px 1fr}.story time{grid-column:2;grid-row:2;text-align:left}.story li::before{left:14px}.worlds{grid-template-columns:1fr}.worlds>div+div{border-left:0;border-top:2px dashed var(--ink)}#case h1{font-size:24px;line-height:30px}#machine .top_ label{width:100%}}
+</style>
+</head>
+<body data-page="/investigations">
+<main id="main"><section id="past" aria-label="Past decisions"><div id="filters"></div><ul id="rows"></ul></section><article id="case" aria-live="off" tabindex="-1"></article></main>
+<script>/*app.js*/
+/*scene.js*/
+/*investigations.js*/</script>
+</body>
+</html>

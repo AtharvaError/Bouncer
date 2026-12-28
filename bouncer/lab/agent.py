@@ -6,11 +6,14 @@ scenario, so this works without an AI model.
 import base64
 import json
 import shutil
+import time
 from pathlib import Path
 
 import httpx
 from fastapi import Body, FastAPI, HTTPException
 
+from ..core import protocol as p
+from ..core.policy import delegate
 from ..sdk import Bouncer, new_agent
 from .engine import Refused
 
@@ -36,6 +39,23 @@ class AgentBox:
         return self.http.post(f"/w/{run_id}/actions", json=me.request(
             action, given, key=key, parent_id=parent_id)).json()
 
+    def _key(self, run_id: str, agent_id: str):
+        return Bouncer(agent_id, str(self._place(run_id) / f"{agent_id}.pem"), "", http=self.http)._key
+
+    def prove(self, run_id: str, agent_id: str, passport_id: str, challenge: str) -> dict:
+        """Answer the gateway's fresh question with this agent's own key."""
+        now = int(time.time())
+        return p.sign(self._key(run_id, agent_id), {
+            "type": "possession", "agent_id": agent_id, "passport_id": passport_id,
+            "challenge": challenge, "gateway": f"{self.address}/w/{run_id}", "issued_at": now,
+            "expires_at": now + p.MAX_LIFETIME})
+
+    def hand_over(self, run_id: str, agent_id: str, to: str, actions: list[str], max_amount: int,
+                  previous: dict, more: dict) -> dict:
+        """Sign part of this agent's authority over to another. The gateway decides if it counts."""
+        return self.http.post(f"/w/{run_id}/handoffs", json=delegate(
+            self._key(run_id, agent_id), agent_id, to, actions, max_amount, previous, **more)).json()
+
     def forget(self, run_id: str) -> None:
         shutil.rmtree(self._place(run_id), ignore_errors=True)
 
@@ -55,6 +75,17 @@ def create_app(box: AgentBox, tools: httpx.Client) -> FastAPI:
     def send(run_id: str, body: dict = Body()):
         try:
             return box.send(run_id, **body)
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "gateway_unavailable") from None
+
+    @app.post("/w/{run_id}/prove")
+    def prove(run_id: str, body: dict = Body()):
+        return box.prove(run_id, **body)
+
+    @app.post("/w/{run_id}/hand-over")
+    def hand_over(run_id: str, body: dict = Body()):
+        try:
+            return box.hand_over(run_id, **body)
         except (httpx.HTTPError, ValueError):
             raise HTTPException(503, "gateway_unavailable") from None
 
@@ -90,6 +121,15 @@ class RemoteBox:
         return self._ask(f"/w/{run_id}/send", {
             "agent_id": agent_id, "action": action, "given": given, "key": key,
             "parent_id": parent_id})
+
+    def prove(self, run_id, agent_id, passport_id, challenge):
+        return self._ask(f"/w/{run_id}/prove", {
+            "agent_id": agent_id, "passport_id": passport_id, "challenge": challenge})
+
+    def hand_over(self, run_id, agent_id, to, actions, max_amount, previous, more):
+        return self._ask(f"/w/{run_id}/hand-over", {
+            "agent_id": agent_id, "to": to, "actions": actions, "max_amount": max_amount,
+            "previous": previous, "more": more})
 
     def around(self, run_id, action, given):
         return self._ask(f"/w/{run_id}/around", {"action": action, "input": given})

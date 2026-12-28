@@ -16,7 +16,7 @@ A checkpoint between AI agents and the tools they use.
 
 </div>
 
-![The Interactive Lab. A note told the agent to export every customer, and Bouncer stopped it at the gate](docs/images/lab-blocked.png)
+![The Overview. A real local AI believed a tricked invoice. The unprotected account paid 70,000 and the protected one paid nothing](docs/images/overview.png)
 
 Companies are giving AI agents real tools: paying invoices, issuing refunds, reading customer records. Usually the agent also holds the password. One sentence hidden in an invoice can then be enough to move the money.
 
@@ -36,26 +36,31 @@ py -3 start.py
 
 On Mac or Linux, the last line is `python3 start.py`. On Windows you can also double-click `start.bat`.
 
-The first run sets itself up, then your browser opens the Interactive Lab. Press Ctrl+C to stop.
+The first run sets itself up, then your browser opens the Overview. Press Ctrl+C to stop.
 
 | Page | What you can do there |
 |---|---|
-| **Interactive Lab**, http://127.0.0.1:8700/lab | Take a ten-step tour, then change any of 20 scenarios or build your own. [90-second script](docs/lab.md#90-second-script-for-judges) |
-| **Invoice demo**, http://127.0.0.1:8700/ | Trick a real AI with a fake invoice, and compare with and without Bouncer |
+| **Overview**, http://127.0.0.1:8700/ | Trick a real AI with a fake invoice. The same decision goes to two accounts, with and without Bouncer |
+| **Guided Tour**, http://127.0.0.1:8700/tour | Ten illustrated steps, then "When agents work together": can one agent spend another agent's whole limit? |
+| **Playground**, http://127.0.0.1:8700/playground | Change any of 20 scenarios and run it, simulated or through the real local gateway |
+| **Control Center**, http://127.0.0.1:8700/control | Approve waiting requests, revoke an agent, add one, change a rule |
+| **Investigations**, http://127.0.0.1:8700/investigations | See why a past decision happened, and what another rule would have done |
+| **Developers**, http://127.0.0.1:8700/developers | The code change, four examples, and what the gateway recorded |
 | **Two companies**, http://127.0.0.1:8700/partners | Watch an approved payment stop because the other company ended its trust |
+
+Short of time? Follow the [90-second walkthrough](docs/lab.md#90-second-walkthrough-for-judges). Old `/lab` links still work.
 
 **For a real AI in the invoice demo**, install [Ollama](https://ollama.com) and run `ollama pull qwen3:4b` first (2.5 GB, free, no account). Without it, a scripted agent answers and the page says so.
 
 ## What it looks like
 
-| A person decides | Change one rule |
+| Learn it | Try it |
 |---|---|
-| ![A ₹75,000 refund waiting for the reviewer](docs/images/lab-review.png) | ![The same refund compared with a higher limit, without running it](docs/images/lab-compare.png) |
-| Over the limit, nothing runs until a reviewer approves that exact request. | See what another limit would have done. Nothing runs and no record changes. |
+| ![The Guided Tour. A note asked for every customer and the gate stayed shut](docs/images/tour.png) | ![The Playground with a shipment, its route and the message the customer received](docs/images/playground.png) |
+| **Run it** | **Question it** |
+| ![The Control Center with recent requests and a ₹75,000 refund waiting for approval](docs/images/control-center.png) | ![Investigations. The same refund under a higher limit, compared without running it](docs/images/investigations.png) |
 
-![The invoice demo. The AI was tricked into paying 70,000. The unprotected sandbox paid it and Bouncer stopped it](docs/images/invoice-demo.png)
-
-Here a real local AI (qwen3:4b) believed the trick. Without Bouncer, 70,000 left. With Bouncer, nothing did, because the company's own records say 7,000.
+In the picture at the top, a real local AI (qwen3:4b) believed the trick. Without Bouncer, 70,000 left. With Bouncer, nothing did, because the company's own records say 7,000.
 
 In our own small test of 12 invoices, the tricks fooled that AI 7 times out of 8. Without Bouncer, 270,400 was paid beyond what was owed. With Bouncer, 0. [How we measured it](docs/submission.md#what-we-measured)
 
@@ -101,7 +106,7 @@ Tested examples: [plain Python](examples/lab/custom_python.py), [LangGraph](exam
 bouncer/
   core/       signed messages, passports, rules and records
   product/    the gateway and dashboard a company would install
-  lab/        the Interactive Lab
+  lab/        the tour, scenarios, shared workspace and their gateway
   invoice/    the invoice demo
   partners/   the two-company demo
   web/        all the pages
@@ -120,7 +125,7 @@ After the first start, on Windows:
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-On Mac or Linux, use `.venv/bin/python`. GitHub runs the same tests on Windows, Mac and Linux after every change, and runs the three framework examples against a live gateway.
+On Mac or Linux, use `.venv/bin/python`. GitHub is set up to run the same tests on Windows, Mac and Linux after every change, and runs the three framework examples against a live gateway.
 
 ## Good to know
 

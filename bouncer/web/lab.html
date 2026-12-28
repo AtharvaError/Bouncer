@@ -1,35 +1,11 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bouncer Interactive Lab</title>
-<style>/*lab.css*/</style>
-</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bouncer</title></head>
 <body>
-<a class="skip" href="#guide">Skip to the guide</a>
-<header class="top">
-  <button id="menu" class="icon" aria-expanded="true" aria-controls="rail" aria-label="Scenarios"></button>
-  <a class="brand" href="/" aria-label="Bouncer, back to the first demo"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 25V7M23 25V13" /><path d="M5 10 23 16" class="arm" /><circle cx="5" cy="5" r="2.6" /></svg>Bouncer</a>
-  <nav id="modes" aria-label="Mode"></nav>
-  <span class="grow"></span>
-  <button id="compare">Compare</button>
-  <button id="code">Code</button>
-  <p id="link" role="status"></p>
-  <p class="sandbox"><b>Sandbox</b> made-up data</p>
-</header>
-<div id="lab">
-  <aside id="rail" aria-label="Scenarios"></aside>
-  <main id="stage">
-    <section id="ask" aria-label="What the agent was asked to do"></section>
-    <section id="scene" aria-label="Diagram"></section>
-    <section id="time" aria-label="Timeline"></section>
-  </main>
-  <aside id="guide" aria-label="Guide" tabindex="-1"></aside>
-</div>
-<p id="say" class="unseen" aria-live="polite"></p>
-<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
-<script>/*lab-scene.js*/
-/*lab.js*/</script>
+<p>The Lab is now two pages: <a href="/tour">Guided Tour</a> and <a href="/playground">Playground</a>.</p>
+<script>
+// Links to the old Lab keep their step, run and shared scenario.
+location.replace((/^#\/(sim|live)\b/.test(location.hash)?'/playground':'/tour')+location.hash);
+</script>
 </body>
 </html>

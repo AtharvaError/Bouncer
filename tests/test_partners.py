@@ -580,6 +580,27 @@ def test_both_nine_thousand_rupee_runs(page_api):
     assert '"signature"' not in text and "PRIVATE" not in text
 
 
+def test_a_page_left_open_shakes_hands_again_but_never_undoes_a_withdrawal(page_api, monkeypatch):
+    world = page_api.world
+    page_api.post("/api/partners/fresh")
+    first, real = world.run_id, world.overview
+
+    def late(run_id):
+        view = real(run_id)
+        return view | {"now": view["session"]["expires_at"]} if run_id == first else view
+    monkeypatch.setattr(world, "overview", late)
+    state = page_api.post("/api/partners/order", json={"amount": 400_000}).json()
+    assert state["run_id"] != first and state["orders"][-1]["status"] == "executed"
+    page_api.post("/api/partners/fresh")
+    first = world.run_id
+    page_api.post("/api/partners/control", json={"kind": "withdraw"})
+    state = page_api.post("/api/partners/order", json={"amount": 400_000}).json()
+    assert state["run_id"] == first  # expired as well, and still not renewed
+    assert not [o for o in state["orders"] if o["status"] == "executed"]
+    assert not sum(e.get("executed", 0) for e in state["timeline"])
+    assert [e["reason"] for e in state["timeline"] if e.get("decision") == "DENY"]
+
+
 def test_a_run_shows_the_other_probes(page_api):
     page_api.post("/api/partners/fresh")
     for kind in ("read_invoices", "direct", "three_over"):

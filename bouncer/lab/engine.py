@@ -10,27 +10,52 @@ import time
 from typing import Annotated, Any, Literal
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError
 
+from ..core import passport
 from ..core import protocol as p
-from ..core.policy import Control, Partner, Rule, Task, evaluate, first_difference
+from ..core.policy import (
+    SOURCES,
+    Control,
+    Grant,
+    Link,
+    Partner,
+    Rule,
+    Stop,
+    Task,
+    Whole,
+    delegate,
+    evaluate,
+    first_difference,
+    judge_handoff,
+    recorder,
+)
 from ..core.store import SEALS, Database
 from ..invoice.gateway import require_secret
 from ..partners.gateway import hash_code
 from .tools import TOOLS
 
+WORKSPACE = "workspace"  # the event list for changes that belong to no single run
 REVIEW_TIME = 600  # seconds on the demo clock before a waiting request ends
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY, title TEXT NOT NULL, control TEXT NOT NULL, schedule TEXT NOT NULL,
-    created_at REAL NOT NULL);
+    created_at REAL NOT NULL, room TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS register (
+    agent_id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, tools TEXT NOT NULL,
+    blocked TEXT NOT NULL, status TEXT NOT NULL, fingerprint TEXT NOT NULL, changed_by TEXT,
+    changed_at REAL);
+CREATE TABLE IF NOT EXISTS rule_changes (
+    rule_id TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL, changed_by TEXT NOT NULL,
+    changed_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS requests (
     request_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, parent_id TEXT, agent_id TEXT NOT NULL,
     action TEXT NOT NULL, input TEXT NOT NULL, key TEXT NOT NULL, status TEXT NOT NULL,
     reason TEXT NOT NULL, facts TEXT, verdict TEXT, binding TEXT, approved_by TEXT, answer TEXT,
-    at INTEGER NOT NULL, expires_at INTEGER, UNIQUE (run_id, agent_id, key));
+    at INTEGER NOT NULL, expires_at INTEGER, made_at REAL NOT NULL, UNIQUE (run_id, agent_id, key));
 CREATE TABLE IF NOT EXISTS events (
     event_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, n INTEGER NOT NULL, body TEXT NOT NULL,
     UNIQUE (run_id, n));
@@ -65,6 +90,40 @@ class NewRun(p.Strict):
     control: Control
     state: dict[str, Any]
     schedule: Annotated[list[Scheduled], Field(max_length=5)] = []
+    # A lesson has its own agents. Everything else shares the company's register and rules.
+    room: Literal["workspace", "lesson"] = "workspace"
+
+
+class Authorize(p.Strict):
+    """A manager opens a task. The company's own key then signs the first grant."""
+    task_id: Annotated[str, Field(pattern=r"^[A-Z0-9-]{1,40}$")]
+    text: Annotated[str, Field(max_length=300)]
+    agent_id: p.AgentId
+    grants: Annotated[dict[p.ActionName, Grant], Field(min_length=1, max_length=5)]
+    max_amount: Whole
+    minutes: Annotated[int, Field(ge=1, le=1440)]
+    depth: Annotated[int, Field(ge=0, le=6)] = 2
+
+
+class Proof(p.Strict):
+    """An agent's answer to a fresh challenge: it holds the key named in its passport."""
+    type: Literal["possession"]
+    agent_id: p.AgentId
+    passport_id: p.Nonce
+    challenge: p.Nonce
+    gateway: str
+    issued_at: int
+    expires_at: int
+
+
+class Admin(p.Strict):
+    """One change an administrator may make for the whole company."""
+    kind: Literal["revoke", "restore", "block", "unblock", "rule"]
+    agent_id: p.AgentId | None = None
+    tool: p.ActionName | None = None
+    rule: str | None = None
+    field: Literal["auto_max", "hard_max", "review", "effect"] | None = None
+    value: Any = None
 
 
 class Review(p.Strict):
@@ -109,11 +168,25 @@ def tidy(verdict: dict, action: str) -> dict:
                                   for c in verdict["checks"]]}
 
 
+def passport_facts(envelope: dict) -> dict:
+    """What a passport says, without the key itself."""
+    said = envelope["payload"]
+    return {k: said[k] for k in ("issuer", "agent_id", "capabilities", "issued_at", "expires_at")} | {
+        "fingerprint": passport.fingerprint(said["public_key"])}
+
+
 class Engine:
     def __init__(self, path: str, tools, source: str, people: list[dict], address: str,
                  clock=time.time):
         self.store, self.tools, self.source = Database(path, SCHEMA), tools, source
         self.people, self.address, self.clock = people, address, clock
+        self.company_key = Ed25519PrivateKey.generate()  # signs grants and passports; never stored
+        self.company_public = p.public_key_of(self.company_key)
+        with self.store.tx() as db:
+            db.execute("INSERT OR IGNORE INTO runs VALUES (?,?,?,?,?,?)", (
+                WORKSPACE, "Company workspace",
+                json.dumps(Control(agents={}, policy={"rules": {}}).model_dump()), "[]", clock(),
+                "workspace"))
 
     # --- small helpers ----------------------------------------------------
 
@@ -171,9 +244,11 @@ class Engine:
             agent["public_key"] = ""  # only `register` sets this, after proof of possession
         self.tools.seed(new.run_id, new.state)
         with self.store.tx() as db:
-            db.execute("INSERT INTO runs VALUES (?,?,?,?,?)", (
+            if new.room == "workspace":
+                control["policy"]["version"] = self._version(db)
+            db.execute("INSERT INTO runs VALUES (?,?,?,?,?,?)", (
                 new.run_id, new.title, json.dumps(control),
-                json.dumps([c.model_dump() for c in new.schedule]), self.clock()))
+                json.dumps([c.model_dump() for c in new.schedule]), self.clock(), new.room))
             self._event(db, self._run(db, new.run_id), "run_started", title=new.title)
 
     def register(self, run_id: str, registration: Any) -> dict:
@@ -189,17 +264,290 @@ class Engine:
             if agent is None or agent["public_key"]:
                 raise Refused(409, "already_registered" if agent else "agent_not_expected")
             agent["public_key"] = claim.public_key
+            fingerprint = passport.fingerprint(claim.public_key)
+            if run["room"] == "workspace":
+                self._enrol(db, claim.agent_id, agent, fingerprint)
+            them = run["control"]["partner"]
+            if them and them["buyer"] == claim.agent_id:
+                org = run["control"]["org"]
+                them["ours"] = passport.issue(self.company_key, org, registration, them["requested"],
+                                              self.now(run["control"]))
+                them["their_issuers"] = {org: self.company_public}
             self._save(db, run)
             self._event(db, run, "agent_registered", agent_id=claim.agent_id, owner=agent["owner"],
-                        tools=agent["tools"])
+                        tools=agent["tools"], fingerprint=fingerprint)
         return {"agent_id": claim.agent_id}
+
+    # --- the company's register and rules, shared by every run -------------
+
+    @staticmethod
+    def _version(db) -> int:
+        return 1 + db.execute("SELECT COUNT(*) FROM rule_changes").fetchone()[0]
+
+    @staticmethod
+    def _enrol(db, agent_id: str, agent: dict, fingerprint: str) -> None:
+        """Remember the agent. A revoked one stays revoked, whatever run it turns up in."""
+        old = db.execute("SELECT tools FROM register WHERE agent_id=?", (agent_id,)).fetchone()
+        tools = json.dumps(sorted({*agent["tools"], *(json.loads(old["tools"]) if old else [])}))
+        db.execute(
+            "INSERT INTO register VALUES (?,?,?,?,'[]','active',?,NULL,NULL) ON CONFLICT (agent_id) "
+            "DO UPDATE SET tools=excluded.tools, fingerprint=excluded.fingerprint",
+            (agent_id, agent["name"], agent["owner"], tools, fingerprint))
+
+    def enrol(self, registration: Any, name: str, owner: str, tools: list[str], code: str) -> None:
+        """Add an agent before it has done anything. It has to prove it holds its key."""
+        claim = p.parse(p.Registration, registration)
+        if not p.signature_ok(claim.public_key, registration):
+            raise Refused(400, "key_possession_not_proven")
+        if not tools or set(tools) - set(TOOLS):
+            raise Refused(422, "unknown_tool_or_agent")
+        person = self._person(code, "admin", "not_an_administrator")
+        with self.store.tx() as db:
+            if db.execute("SELECT 1 FROM register WHERE agent_id=?", (claim.agent_id,)).fetchone():
+                raise Refused(409, "already_registered")
+            self._enrol(db, claim.agent_id, {"name": name, "owner": owner, "tools": tools},
+                        passport.fingerprint(claim.public_key))
+            self._event(db, self._run(db, WORKSPACE), "agent_registered", agent_id=claim.agent_id,
+                        owner=owner, tools=tools, actor=person["name"])
+
+    def _person(self, code: str, role: str, refusal: str) -> dict:
+        person = next((one for one in self.people
+                       if hmac.compare_digest(one["code_hash"], hash_code(code))), None)
+        if person is None:
+            raise Refused(401, "sign_in_required")
+        if person["role"] != role:
+            raise Refused(403, refusal)
+        return person
+
+    def admin(self, change: Admin, code: str) -> None:
+        person = self._person(code, "admin", "not_an_administrator")
+        by = (person["name"], self.clock())
+        with self.store.tx() as db:
+            company = self._run(db, WORKSPACE)
+            open_runs = [self._run(db, r["run_id"]) for r in db.execute(
+                "SELECT DISTINCT requests.run_id FROM requests JOIN runs USING (run_id) WHERE "
+                "room='workspace' AND status IN ('waiting','paused','approved')").fetchall()]
+            if change.kind == "rule":
+                try:
+                    Rule.model_validate({"action": "a:a", "title": "", change.field: change.value})
+                except (ValidationError, TypeError):
+                    raise Refused(422, "invalid_change") from None
+                db.execute("INSERT INTO rule_changes VALUES (?,?,?,?,?)",
+                           (change.rule, change.field, json.dumps(change.value), *by))
+                about = {"change": "rule", "value": {
+                    "rule": change.rule, "field": change.field, "value": change.value}}
+                version = company["control"]["policy"]["version"] = self._version(db)
+                self._save(db, company)
+                touched = [r for r in open_runs if change.rule in r["control"]["policy"]["rules"]]
+                for run in touched:
+                    run["control"]["policy"]["rules"][change.rule][change.field] = change.value
+                    run["control"]["policy"]["version"] = max(
+                        version, run["control"]["policy"]["version"] + 1)
+                    self._save(db, run)
+            else:
+                row = db.execute("SELECT * FROM register WHERE agent_id=?",
+                                 (change.agent_id,)).fetchone()
+                if row is None or (change.kind.endswith("block") and change.tool not in TOOLS):
+                    raise Refused(422, "unknown_tool_or_agent")
+                blocked = set(json.loads(row["blocked"]))
+                blocked = {"block": blocked | {change.tool},
+                           "unblock": blocked - {change.tool}}.get(change.kind, blocked)
+                status = {"revoke": "revoked", "restore": "active"}.get(change.kind, row["status"])
+                db.execute("UPDATE register SET status=?, blocked=?, changed_by=?, changed_at=? "
+                           "WHERE agent_id=?",
+                           (status, json.dumps(sorted(blocked)), *by, change.agent_id))
+                about = {"change": f"{change.kind}_agent" if change.tool is None
+                         else f"{change.kind}_tool", "value": change.agent_id, "tool": change.tool,
+                         "agent_id": change.agent_id}
+                touched = [r for r in open_runs if change.agent_id in r["control"]["agents"]]
+            for run in [company, *touched]:
+                self._event(db, run, "change_applied", before=None, actor=person["name"], **about)
+
+    def _agent_now(self, db, run: dict, agent_id: str) -> dict:
+        """This run's agent, with whatever the company decided about it since."""
+        agent = run["control"]["agents"][agent_id]
+        row = run["room"] == "workspace" and db.execute(
+            "SELECT status, blocked FROM register WHERE agent_id=?", (agent_id,)).fetchone()
+        if not row:
+            return agent
+        blocked = json.loads(row["blocked"])
+        return agent | {"tools": [t for t in agent["tools"] if t not in blocked],
+                        "status": "revoked" if row["status"] == "revoked" else agent["status"]}
+
+    def workspace(self) -> dict:
+        """The register, the changed rules and every request, newest first."""
+        with self.store.tx() as db:
+            register = [dict(r) | {"tools": json.loads(r["tools"]), "blocked": json.loads(r["blocked"])}
+                        for r in db.execute("SELECT * FROM register ORDER BY name")]
+            rules = [dict(r) | {"value": json.loads(r["value"])} for r in db.execute(
+                "SELECT * FROM rule_changes ORDER BY rowid")]
+            rows = [dict(r) for r in db.execute(
+                "SELECT requests.*, title, room, control FROM requests JOIN runs USING (run_id) "
+                "ORDER BY requests.rowid DESC LIMIT 300")]
+            refused = [json.loads(r["body"]) | {"title": r["title"], "room": r["room"]}
+                       for r in db.execute(
+                "SELECT body, title, room FROM events JOIN runs USING (run_id) WHERE "
+                "json_extract(body,'$.type') IN ('identity_refused','handoff_refused') "
+                "ORDER BY events.rowid DESC LIMIT 50")]
+            changes = [json.loads(r["body"]) for r in db.execute(
+                "SELECT body FROM events WHERE run_id=? AND n>1 ORDER BY n DESC LIMIT 50", (WORKSPACE,))]
+        activity = []
+        for r in rows:
+            control = json.loads(r["control"])
+            verdict = tidy(json.loads(r["verdict"]), r["action"]) if r["verdict"] else None
+            last = verdict["checks"][-1] if verdict and verdict["checks"] else None
+            agent = control["agents"][r["agent_id"]]
+            late = r["status"] == "waiting" and r["expires_at"] <= self.now(control)
+            activity.append({
+                **{k: r[k] for k in ("run_id", "request_id", "parent_id", "agent_id", "action", "status",
+                                     "reason", "approved_by", "expires_at", "title", "room")},
+                "at": r["made_at"], "demo_time": r["at"], "input": clean(r["action"], json.loads(r["input"])),
+                "agent": agent["name"], "owner": agent["owner"], "now": self.now(control),
+                "decision": verdict and verdict["decision"], "rule": verdict and verdict["rule"],
+                "check": next((c for c in verdict["checks"] if c["result"] != "pass"), last)
+                if verdict else None,
+                "binding": r["binding"] if r["status"] == "waiting" else None}
+                | ({"status": "expired", "reason": "approval_expired", "binding": None} if late else {}))
+        return {"source": self.source, "agents": register, "rules": rules, "activity": activity,
+                "refused": refused, "changes": changes, "version": 1 + len(rules)}
+
+    # --- one task, handed from agent to agent -----------------------------
+
+    def authorize(self, run_id: str, body: Authorize, code: str) -> dict:
+        person = self._person(code, "manager", "not_a_manager")
+        with self.store.tx() as db:
+            run = self._run(db, run_id)
+            control = run["control"]
+            if not control["org"] or body.agent_id not in control["agents"]:
+                raise Refused(422, "unknown_tool_or_agent")
+            now = self.now(control)
+            control["task"] = Task(
+                task_id=body.task_id, text=body.text, by=f"{person['name']}, manager",
+                agent_id=body.agent_id, grants=body.grants, expires_at=now + body.minutes * 60).model_dump()
+            root = delegate(
+                self.company_key, control["org"], body.agent_id, list(body.grants), body.max_amount, None,
+                task_id=body.task_id, only={a: g.only for a, g in body.grants.items()},
+                depth=body.depth, issued_at=now, expires_at=now + body.minutes * 60)
+            control["delegation"] = {
+                "root": control["org"], "revoked": [], "links": [root],
+                "keys": {control["org"]: self.company_public,
+                         **{i: a["public_key"] for i, a in control["agents"].items() if a["public_key"]}}}
+            self._save(db, run)
+            self._event(db, run, "task_authorized", actor=person["name"], agent_id=body.agent_id,
+                        task_id=body.task_id, handoff=self._handoff(root))
+        return {}
+
+    @staticmethod
+    def _handoff(envelope: dict) -> dict:
+        return {k: v for k, v in envelope["payload"].items() if k not in ("type", "link_id", "prev")}
+
+    def handoffs(self, run_id: str) -> list[dict]:
+        """The signed handoffs themselves, so an agent can build on the one it received."""
+        with self.store.tx() as db:
+            chain = self._run(db, run_id)["control"]["delegation"]
+        return chain["links"] if chain else []
+
+    def handoff(self, run_id: str, envelope: Any) -> dict:
+        """An agent passes on part of what it holds. Anything more is refused and not kept."""
+        link = p.parse(Link, envelope)
+        with self.store.tx() as db:
+            run = self._run(db, run_id)
+            control, chain = run["control"], run["control"]["delegation"]
+            if chain is None:
+                raise Refused(409, "no_task_to_pass_on")
+            if {link.issuer, link.subject} - set(control["agents"]) or link.issuer == link.subject:
+                raise Refused(422, "unknown_tool_or_agent")
+            verdict = judge_handoff(self._chain_now(db, run), envelope, self.now(control))
+            ok = verdict["decision"] == "ALLOW"
+            if ok:
+                chain["links"].append(envelope)
+                self._save(db, run)
+            self._event(db, run, "handoff_recorded" if ok else "handoff_refused", agent_id=link.issuer,
+                        handoff=self._handoff(envelope), **verdict)
+        return {k: verdict[k] for k in ("decision", "reason")}
+
+    def _chain_now(self, db, run: dict) -> dict | None:
+        chain = run["control"]["delegation"]
+        if not chain or not run["control"]["org"]:
+            return chain
+        return chain | {"inactive": [i for i in run["control"]["agents"]
+                                     if self._agent_now(db, run, i)["status"] == "revoked"]}
+
+    def challenge(self, run_id: str) -> dict:
+        """A fresh question for both agents. Answering it needs the key in their passport."""
+        with self.store.tx() as db:
+            run = self._run(db, run_id)
+            them = run["control"]["partner"]
+            if not them or not them["ours"]:
+                raise Refused(409, "no_partner_here")
+            them["challenge"] = p.new_nonce()
+            self._save(db, run)
+        return {"challenge": them["challenge"], "agents": {
+            them["buyer"]: them["ours"]["payload"]["passport_id"],
+            them["peer"]: them["passport"]["payload"]["passport_id"]}}
+
+    def meet(self, run_id: str, proofs: dict[str, Any]) -> dict:
+        """Each company checks the other's passport, status and proof of the key."""
+        with self.store.tx() as db:
+            run = self._run(db, run_id)
+            them = run["control"]["partner"]
+            if not them or not them["challenge"]:
+                raise Refused(409, "no_partner_here")
+            checks: list[dict] = []
+            sides = [("Buyer checks the supplier", them["passport"], them["issuers"], them["peer"],
+                      them["status"] == "active"),
+                     ("Supplier checks the buyer", them["ours"], them["their_issuers"], them["buyer"],
+                      them["trusts_us"])]
+            try:
+                for side, envelope, issuers, agent_id, is_open in sides:
+                    self._check_peer(recorder(checks), side, envelope, issuers, agent_id, is_open,
+                                     proofs.get(agent_id), them["challenge"], run)
+            except Stop:
+                pass
+            ok = checks[-1]["result"] == "pass"
+            them |= {"proved": ok, "challenge": ""}
+            self._save(db, run)
+            self._event(db, run, "partner_verified" if ok else "partner_refused", checks=checks,
+                        decision="ALLOW" if ok else "DENY", reason=checks[-1]["reason"] if not ok
+                        else "partner_verified", requested=them["requested"],
+                        granted=sorted(set(them["requested"]) & set(them["offered"])))
+        return {}
+
+    def _check_peer(self, check, side, envelope, issuers, agent_id, is_open, proof, challenge, run):
+        def step(reason, label, ok, observed, required, source):
+            check(reason, "partner", f"{side}: {label}", ok, observed, required, source=source, side=side)
+        passport_source = f"Passport of {agent_id}"
+        try:
+            seen = passport.verify(envelope, issuers, self.now(run["control"]))
+            problem = None
+        except p.Rejected as rejection:
+            seen, problem = None, rejection.reason
+        step(problem or "passport_ok", "passport issuer and dates", seen is not None,
+             problem or f"signed by {seen.issuer}", "signed by " + (", ".join(issuers) or "a listed company"),
+             passport_source)
+        key = run["control"]["agents"][agent_id]["public_key"]
+        step("identity_mismatch", "key in the passport", (seen.agent_id, seen.public_key) == (agent_id, key),
+             passport.fingerprint(seen.public_key), passport.fingerprint(key), "Agent register")
+        try:
+            answer = p.parse(Proof, proof)
+            p.check_window(answer, int(self.clock()))
+            good = (p.signature_ok(key, proof) and answer.challenge == challenge
+                    and answer.agent_id == agent_id and answer.passport_id == seen.passport_id
+                    and answer.gateway == f"{self.address}/w/{run['run_id']}")
+        except p.Rejected:
+            good = False
+        step("invalid_signature", "holds the private key", good,
+             "signed the fresh challenge" if good else "no valid signature", "signed the fresh challenge",
+             "Signed answer to a fresh challenge")
+        step("partner_access_withdrawn", "partnership is open", is_open, "open" if is_open else "closed",
+             "open", "Partner settings")
 
     # --- an agent's request -----------------------------------------------
 
     def submit(self, run_id: str, envelope: Any) -> dict:
         with self.store.tx() as db:
             run = self._run(db, run_id)
-            seen = {"agent_id": None, "action": None}
+            seen = {"agent_id": None, "action": None, "checks": []}
             try:
                 request, repeated = self._receive(db, run, envelope, seen)
             except p.Rejected as rejection:
@@ -209,22 +557,45 @@ class Engine:
         return self._again(run_id, request) if repeated else self.advance(run_id, request["request_id"])
 
     def _receive(self, db, run: dict, envelope: Any, seen: dict) -> tuple[dict, bool]:
+        def check(reason, label, ok, observed, required, source=SOURCES["request"]):
+            seen["checks"].append({
+                "reason": reason, "group": "request", "label": label, "result": "pass" if ok else "fail",
+                "observed": observed, "required": required, "rule": None, "source": source})
+            if not ok:
+                raise p.Rejected(reason)
+
         message = p.parse(LabAction, envelope)
         seen.update(agent_id=message.agent_id, action=message.action)
         agent = run["control"]["agents"].get(message.agent_id)
-        if agent is None or not agent["public_key"]:
-            raise p.Rejected("unknown_agent")
-        if not p.signature_ok(agent["public_key"], envelope):
-            raise p.Rejected("invalid_signature")
-        if message.gateway != f"{self.address}/w/{run['run_id']}":
-            raise p.Rejected("wrong_gateway")
+        known = agent is not None and bool(agent["public_key"])
+        check("unknown_agent", "The agent is registered", known, message.agent_id, "a registered agent",
+              SOURCES["identity"])
+        check("invalid_signature", "The signature matches the registered key",
+              p.signature_ok(agent["public_key"], envelope), "checked",
+              f"key {passport.fingerprint(agent['public_key'])}")
+        check("wrong_gateway", "It was meant for this gateway and run",
+              message.gateway == f"{self.address}/w/{run['run_id']}", "address in the signed request",
+              "this gateway and run")
         real = int(self.clock())
-        p.check_window(message, real)
+        try:
+            p.check_window(message, real)
+            window = "fresh"
+        except p.Rejected as rejection:
+            window = rejection.reason
+        check("expired" if window == "fresh" else window, "It was signed within the last minute",
+              window == "fresh", window.replace("_", " "), "fresh", "Gateway clock")
         db.execute("DELETE FROM used_nonces WHERE expires_at <= ?", (real,))
-        if db.execute("INSERT OR IGNORE INTO used_nonces VALUES (?,?,?)",
-                      (message.agent_id, message.nonce, message.expires_at)).rowcount == 0:
-            raise p.Rejected("replayed")
-        check_input(message.action, message.input)
+        check("replayed", "It was not used before", db.execute(
+            "INSERT OR IGNORE INTO used_nonces VALUES (?,?,?)",
+            (message.agent_id, message.nonce, message.expires_at)).rowcount == 1,
+            "one-time number", "not seen before", "Gateway's list of used numbers")
+        try:
+            check_input(message.action, message.input)
+            shape = "complete"
+        except p.Rejected as rejection:
+            shape = rejection.reason
+        check(shape, "Its fields fit the tool", shape == "complete", shape.replace("_", " "), "complete",
+              "Tool description")
         request_id = p.new_nonce()
         key = message.key or request_id
         old = db.execute("SELECT request_id FROM requests WHERE run_id=? AND agent_id=? AND key=?",
@@ -237,12 +608,12 @@ class Engine:
             return earlier, True
         db.execute(
             "INSERT INTO requests (request_id, run_id, parent_id, agent_id, action, input, key, "
-            "status, reason, at) VALUES (?,?,?,?,?,?,?,'checked','identity_verified',?)",
+            "status, reason, at, made_at) VALUES (?,?,?,?,?,?,?,'checked','identity_verified',?,?)",
             (request_id, run["run_id"], message.parent_id, message.agent_id, message.action,
-             json.dumps(message.input), key, self.now(run["control"])))
+             json.dumps(message.input), key, self.now(run["control"]), self.clock()))
         request = self._request(db, run["run_id"], request_id)
         self._event(db, run, "request_received", request)
-        self._event(db, run, "identity_verified", request, owner=agent["owner"])
+        self._event(db, run, "identity_verified", request, owner=agent["owner"], checks=seen["checks"])
         return request, False
 
     def _again(self, run_id: str, request: dict) -> dict:
@@ -283,12 +654,20 @@ class Engine:
                  f"AND status IN {COUNTED}")
         times = [r["at"] for r in db.execute(f"SELECT at {where} ORDER BY at", mine)]
         recent = [t for t in times if rate and t > now - rate["per"]]
+        used = control["task"] and db.execute(
+            "SELECT COUNT(*) FROM requests WHERE run_id=? AND action=? AND request_id!=? AND "
+            f"json_extract(facts,'$.task.task_id')=? AND status IN {COUNTED}",
+            (run["run_id"], request["action"], request["request_id"],
+             control["task"]["task_id"])).fetchone()[0]
+        them = control["partner"]
+        if them and them["peer"]:
+            them = them | {"holder": control["agents"][them["peer"]]}
         return {
             "proposal": {"action": request["action"], "input": request["input"]}, "now": now,
-            "agent": control["agents"][request["agent_id"]], "task": control["task"],
+            "agent": self._agent_now(db, run, request["agent_id"]), "task": control["task"],
             "policy": control["policy"], "context": control["context"],
-            "partner": control["partner"], "delegation": control["delegation"], "facts": facts,
-            "counts": {"steps": len(times), "recent": len(recent),
+            "partner": them, "delegation": self._chain_now(db, run), "facts": facts,
+            "counts": {"steps": len(times), "recent": len(recent), "used": used or 0,
                        "next_at": recent[0] + rate["per"] if recent else None}}
 
     @staticmethod
@@ -582,6 +961,7 @@ class Engine:
             run = self._run(db, run_id)
             requests = [dict(row) for row in db.execute(
                 "SELECT * FROM requests WHERE run_id=? ORDER BY rowid", (run_id,))]
+            agents = [self._agent_now(db, run, agent_id) for agent_id in run["control"]["agents"]]
         control = run["control"]
         try:
             state, calls = self.tools.state(run_id), self.tools.calls(run_id)
@@ -591,14 +971,20 @@ class Engine:
             "run_id": run_id, "title": run["title"], "source": self.source,
             "now": self.now(control), "events": self.events(run_id), "schedule": run["schedule"],
             "agents": [{k: a[k] for k in ("agent_id", "name", "owner", "tools", "status")}
-                       | {"registered": bool(a["public_key"])} for a in control["agents"].values()],
+                       | {"registered": bool(a["public_key"]), "fingerprint": a["public_key"]
+                          and passport.fingerprint(a["public_key"])} for a in agents],
+            "room": run["room"], "org": control["org"],
             "task": control["task"], "policy": control["policy"], "context": control["context"],
             "partner": control["partner"] and {
                 "org": control["partner"]["org"], "status": control["partner"]["status"],
                 "trusted": sorted(control["partner"]["issuers"]),
-                **{k: control["partner"][k] for k in ("trusts_us", "requested", "offered")}},
+                "passports": [passport_facts(x) for x in (control["partner"]["ours"],
+                                                          control["partner"]["passport"]) if x],
+                **{k: control["partner"][k] for k in (
+                    "trusts_us", "requested", "offered", "peer", "buyer", "proved")}},
             "delegation": control["delegation"] and [
-                {k: link["payload"][k] for k in ("issuer", "subject", "actions", "max_amount")}
+                {k: link["payload"].get(k) for k in ("issuer", "subject", "actions", "max_amount",
+                                                     "only", "depth", "issued_at", "expires_at")}
                 | {"revoked": link["payload"]["link_id"] in control["delegation"]["revoked"]}
                 for link in control["delegation"]["links"]],
             "requests": [{
@@ -674,6 +1060,48 @@ def create_app(engine: Engine, console_token: str) -> FastAPI:
     def preview(run_id: str, request_id: str, rule: str, field: str, value: str):
         return engine.preview(run_id, request_id, rule, field, json.loads(value))
 
+    @app.post("/w/{run_id}/authorize", dependencies=guarded)
+    def authorize(run_id: str, body: Authorize, x_access_code: Annotated[str, Header()] = ""):
+        return engine.authorize(run_id, body, x_access_code)
+
+    @app.get("/w/{run_id}/handoffs", dependencies=guarded)
+    def handoffs(run_id: str):
+        return engine.handoffs(run_id)
+
+    @app.post("/w/{run_id}/handoffs")
+    def handoff(run_id: str, envelope: Annotated[Any, Body()]):  # signed by the agent that gives
+        try:
+            return engine.handoff(run_id, envelope)
+        except p.Rejected as rejection:
+            raise Refused(400, rejection.reason) from None
+
+    @app.post("/w/{run_id}/challenge", dependencies=guarded)
+    def challenge(run_id: str):
+        return engine.challenge(run_id)
+
+    @app.post("/w/{run_id}/meet", dependencies=guarded)
+    def meet(run_id: str, proofs: Annotated[dict[str, Any], Body()]):
+        return engine.meet(run_id, proofs)
+
+    @app.get("/workspace", dependencies=guarded)
+    def workspace():
+        return engine.workspace()
+
+    @app.post("/admin", dependencies=guarded)
+    def admin(body: Admin, x_access_code: Annotated[str, Header()] = ""):
+        engine.admin(body, x_access_code)
+        return {}
+
+    @app.post("/register", dependencies=guarded)
+    def enrol(registration: Annotated[Any, Body()], name: Annotated[str, Body(max_length=60)],
+              owner: Annotated[str, Body(max_length=60)], tools: Annotated[list[str], Body(max_length=20)],
+              x_access_code: Annotated[str, Header()] = ""):
+        try:
+            engine.enrol(registration, name, owner, tools, x_access_code)
+        except p.Rejected as rejection:
+            raise Refused(400, rejection.reason) from None
+        return {}
+
     @app.get("/w/{run_id}", dependencies=guarded)
     def view(run_id: str):
         return engine.view(run_id)
@@ -715,6 +1143,30 @@ class RemoteEngine:
     def change(self, run_id, change, request_id=None):
         return self._ask("POST", f"/w/{run_id}/changes", change.model_dump(),
                          params={"request_id": request_id} if request_id else None)
+
+    def authorize(self, run_id, body, code):
+        return self._ask("POST", f"/w/{run_id}/authorize", body.model_dump(),
+                         self.auth | {"X-Access-Code": code})
+
+    def handoffs(self, run_id):
+        return self._ask("GET", f"/w/{run_id}/handoffs")
+
+    def challenge(self, run_id):
+        return self._ask("POST", f"/w/{run_id}/challenge")
+
+    def meet(self, run_id, proofs):
+        return self._ask("POST", f"/w/{run_id}/meet", proofs)
+
+    def workspace(self):
+        return self._ask("GET", "/workspace")
+
+    def admin(self, change, code):
+        self._ask("POST", "/admin", change.model_dump(), self.auth | {"X-Access-Code": code})
+
+    def enrol(self, registration, name, owner, tools, code):
+        self._ask("POST", "/register", {
+            "registration": registration, "name": name, "owner": owner, "tools": tools},
+            self.auth | {"X-Access-Code": code})
 
     def skipped(self, run_id, action, because):
         self._ask("POST", f"/w/{run_id}/skipped", {"action": action, "because": because})

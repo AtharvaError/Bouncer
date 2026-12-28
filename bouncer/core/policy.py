@@ -33,6 +33,7 @@ class Grant(p.Strict):
     """What the person allowed for this one task. Always narrower than company policy."""
     only: Allowed = {}
     max: dict[Name, Whole] = {}
+    times: Annotated[int, Field(ge=1, le=50)] | None = None  # how often it may be used, by anyone
 
 
 class Task(p.Strict):
@@ -84,12 +85,18 @@ class Link(p.Strict):
     actions: Annotated[list[p.ActionName], Field(max_length=10)]
     max_amount: Whole
     prev: str
+    task_id: Annotated[str, Field(max_length=40)] = ""
+    only: dict[p.ActionName, Allowed] = {}  # which supplier, order and so on
+    depth: Annotated[int, Field(ge=0, le=6)] | None = None  # how many more times it may be passed on
+    issued_at: int = 0
+    expires_at: int | None = None
 
 
 class Delegation(p.Strict):
+    """Every signed handoff in a workspace. Together they form a tree that starts at `root`."""
     root: p.AgentId
     keys: dict[p.AgentId, str]  # registered separately, never taken from the chain itself
-    links: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=6)]
+    links: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=12)]
     revoked: list[str] = []
 
 
@@ -101,6 +108,13 @@ class Partner(p.Strict):
     passport: dict[str, Any]
     requested: list[p.ActionName]
     offered: list[p.ActionName]
+    # When their agent stands on the other side instead of calling us, both sides prove themselves.
+    peer: str = ""   # their agent
+    buyer: str = ""  # our agent that meets it
+    ours: dict[str, Any] | None = None  # our agent's passport, signed by our company
+    their_issuers: dict[p.AgentId, str] = {}
+    challenge: str = ""
+    proved: bool = True
 
 
 class Control(p.Strict):
@@ -111,6 +125,7 @@ class Control(p.Strict):
     context: dict[Name, Value] = {}
     partner: Partner | None = None
     delegation: Delegation | None = None
+    org: str = ""  # our company, when it signs grants itself
     clock_offset: int = 0  # the demo clock runs this far from the real one
 
 
@@ -119,15 +134,103 @@ def hour(now: int) -> int:
 
 
 def delegate(key, issuer: str, subject: str, actions: list[str], max_amount: int,
-             previous: dict | None) -> dict:
+             previous: dict | None, **more) -> dict:
     return p.sign(key, {
         "type": "delegation", "link_id": p.new_nonce(), "issuer": issuer, "subject": subject,
         "actions": sorted(actions), "max_amount": max_amount,
-        "prev": p.digest(previous) if previous else ""})
+        "prev": p.digest(previous) if previous else "", **more})
 
 
 class Stop(Exception):
     pass
+
+
+# Where the gateway got the value it looked at. A check may name something more exact.
+SOURCES = {"identity": "Agent register", "permission": "Agent register", "policy": "Company rules",
+           "partner": "Partner passport", "task": "The person's task", "context": "Situation of this run",
+           "limits": "Gateway's own count", "request": "Signed request", "delegation": "Signed handoff"}
+
+
+def recorder(checks: list[dict]):
+    """Write down each check as it is made, and stop at the first that fails."""
+    def check(reason, group, label, ok, observed, required, rule=None, source=None, **extra):
+        checks.append({"reason": reason, "group": group, "label": label,
+                       "result": "pass" if ok else "fail", "observed": observed,
+                       "required": required, "rule": rule, "source": source or SOURCES[group], **extra})
+        if not ok:
+            raise Stop
+    return check
+
+
+def path_to(links: list[dict], agent_id: str) -> list[dict]:
+    """The handoffs that lead to this agent: its newest one, then back to the start."""
+    known = {p.digest(link): link for link in links}
+    link = next((one for one in reversed(links) if one["payload"].get("subject") == agent_id), None)
+    path: list[dict] = []
+    while link and link not in path:
+        path.append(link)
+        link = known.get(link["payload"].get("prev"))
+    return path[::-1]
+
+
+def check_handoff(check, chain: dict, previous: dict | None, envelope: dict, number: int, now: int):
+    """Is it signed by the one who holds the authority, and does it pass on no more than that?"""
+    link, before = p.parse(Link, envelope), p.parse(Link, previous) if previous else None
+
+    def step(reason, label, ok, observed, required, **extra):
+        check(reason, "delegation", f"Link {number}, {link.issuer} to {link.subject}: {label}", ok,
+              observed, required, link=number, source=f"Signed handoff {number}", **extra)
+
+    step("delegation_altered", "signature",
+         link.issuer in chain["keys"] and p.signature_ok(chain["keys"][link.issuer], envelope),
+         "checked", "signed by the holder")
+    holder = before.subject if before else chain["root"]
+    step("delegation_broken", "joins the link before",
+         link.issuer == holder and link.prev == (p.digest(previous) if previous else ""),
+         link.issuer, holder)
+    step("delegation_revoked", "still valid", link.link_id not in chain["revoked"],
+         "revoked" if link.link_id in chain["revoked"] else "active", "active")
+    if "inactive" in chain:
+        step("issuer_revoked", "the giver still has access", link.issuer not in chain["inactive"],
+             "revoked" if link.issuer in chain["inactive"] else "active", "active")
+    if before:
+        step("delegation_other_task", "belongs to the same task", link.task_id == before.task_id,
+             link.task_id, before.task_id)
+        step("delegation_widened", "no extra permission", set(link.actions) <= set(before.actions),
+             link.actions, before.actions)
+        step("delegation_widened", "no higher amount", link.max_amount <= before.max_amount,
+             link.max_amount, before.max_amount, field="amount")
+        for action in link.actions:
+            for name, values in before.only.get(action, {}).items():
+                mine = link.only.get(action, {}).get(name)
+                step("delegation_resource_changed", f"same {name.replace('_', ' ')}",
+                     bool(mine) and set(mine) <= set(values), mine or "any", values)
+        if before.depth is not None:
+            step("delegation_too_deep", "may be passed on",
+                 before.depth > 0 and link.depth is not None and link.depth < before.depth,
+                 "not set" if link.depth is None else link.depth,
+                 f"fewer than {before.depth} further handoffs" if before.depth else "no further handoff")
+        if before.expires_at is not None:
+            step("delegation_outlives", "ends no later than the one before",
+                 link.expires_at is not None and link.expires_at <= before.expires_at,
+                 link.expires_at, before.expires_at, time=True)
+    if link.expires_at is not None:
+        step("delegation_expired", "has not expired", now < link.expires_at, now, link.expires_at,
+             time=True)
+    return link, step
+
+
+def judge_handoff(chain: dict, envelope: dict, now: int) -> dict:
+    """Everything `evaluate` will ask of this handoff later, asked when it is made."""
+    checks: list[dict] = []
+    try:
+        path = path_to(chain["links"], envelope["payload"].get("issuer"))
+        for number, link in enumerate([*path, envelope], 1):
+            check_handoff(recorder(checks), chain, path[number - 2] if number > 1 else None, link,
+                          number, now)
+    except Stop:
+        return {"decision": "DENY", "reason": checks[-1]["reason"], "checks": checks}
+    return {"decision": "ALLOW", "reason": "handoff_valid", "checks": checks}
 
 
 def evaluate(case: dict) -> dict:
@@ -139,12 +242,7 @@ def evaluate(case: dict) -> dict:
     agent, task, policy = case["agent"], case["task"], case["policy"]
     redact: list[str] = []
 
-    def check(reason, group, label, ok, observed, required, rule=None, **extra):
-        checks.append({"reason": reason, "group": group, "label": label,
-                       "result": "pass" if ok else "fail", "observed": observed,
-                       "required": required, "rule": rule, **extra})
-        if not ok:
-            raise Stop
+    check = recorder(checks)
 
     def allowed(reason, group, where, limits, rule=None):
         for name, values in limits.items():
@@ -154,42 +252,30 @@ def evaluate(case: dict) -> dict:
             check(reason, group, f"{where}: {name.replace('_', ' ')}", not extra, seen, values,
                   rule, field=name)
 
-    def delegation(chain):
-        previous, scope, ceiling, holder = None, None, None, chain["root"]
-        for number, envelope in enumerate(chain["links"], 1):
-            link = p.parse(Link, envelope)
-            where = {"group": "delegation", "link": number}
-            name = f"Link {number}, {link.issuer} to {link.subject}"
-
-            def step(reason, label, ok, observed, required):
-                check(reason, "delegation", f"{name}: {label}", ok, observed, required,
-                      link=where["link"])
-
-            step("delegation_altered", "signature",
-                 link.issuer in chain["keys"]
-                 and p.signature_ok(chain["keys"][link.issuer], envelope), "checked",
-                 "signed by the holder")
-            step("delegation_broken", "joins the link before",
-                 link.issuer == holder and link.prev == (p.digest(previous) if previous else ""),
-                 link.issuer, holder)
-            step("delegation_revoked", "still valid", link.link_id not in chain["revoked"],
-                 "revoked" if link.link_id in chain["revoked"] else "active", "active")
-            step("delegation_widened", "no extra permission",
-                 scope is None or set(link.actions) <= set(scope), link.actions,
-                 scope if scope is not None else link.actions)
-            step("delegation_widened", "no higher amount",
-                 ceiling is None or link.max_amount <= ceiling, link.max_amount,
-                 ceiling if ceiling is not None else link.max_amount)
+    def delegation(chain) -> str:
+        """Returns who received the first grant."""
+        path = path_to(chain["links"], agent["agent_id"])
+        check("delegation_missing", "delegation", "This agent was handed authority", bool(path),
+              "no handoff to it" if not path else f"{len(path)} signed handoffs", "a signed handoff")
+        for number, envelope in enumerate(path, 1):
+            link, step = check_handoff(check, chain, path[number - 2] if number > 1 else None,
+                                       envelope, number, now)
+            if link.task_id:
+                step("delegation_other_task", "is for the open task",
+                     task is not None and link.task_id == task["task_id"], link.task_id,
+                     task["task_id"] if task else "an open task")
             step("delegated_permission_missing", "covers this action", action in link.actions,
                  action, link.actions)
+            for name, values in link.only.get(action, {}).items():
+                step("delegated_resource", f"covers this {name.replace('_', ' ')}",
+                     given.get(name) in values, given.get(name), values)
             if amount is not None:
-                step("delegated_limit_exceeded", "covers this amount",
-                     amount <= link.max_amount, amount, link.max_amount)
-            previous, scope, ceiling, holder = envelope, link.actions, link.max_amount, link.subject
-        check("delegation_broken", "delegation", "The chain ends at this agent",
-              holder == agent["agent_id"], holder, agent["agent_id"])
+                step("delegated_limit_exceeded", "covers this amount", amount <= link.max_amount,
+                     amount, link.max_amount, field="amount")
+        return path[0]["payload"]["subject"]
 
     def partner(them):
+        holder = them.get("holder") or agent
         try:
             seen = passport.verify(them["passport"], them["issuers"], now)
             problem = None
@@ -199,8 +285,19 @@ def evaluate(case: dict) -> dict:
               seen is not None, problem or f"signed by {seen.issuer}",
               "signed by " + (", ".join(them["issuers"]) or "a trusted company, but none is listed"))
         check("identity_mismatch", "partner", "The agent holds the passport's key",
-              (seen.agent_id, seen.public_key) == (agent["agent_id"], agent["public_key"]),
-              seen.agent_id, agent["agent_id"])
+              (seen.agent_id, seen.public_key) == (holder["agent_id"], holder["public_key"]),
+              seen.agent_id, holder["agent_id"])
+        if them.get("ours"):
+            try:
+                passport.verify(them["ours"], them["their_issuers"], now)
+                ours = "passport_ok"
+            except p.Rejected as rejection:
+                ours = rejection.reason
+            check("our_passport_refused", "partner", "Our own passport is still accepted",
+                  ours == "passport_ok", ours.replace("_", " "), "passport ok", source="Our passport")
+        check("partner_not_verified", "partner", "Both agents proved they hold their keys",
+              them.get("proved", True), "proved" if them.get("proved", True) else "not yet", "proved",
+              source="Signed answers to a fresh challenge")
         check("partner_not_trusted", "partner", "Both companies trust each other",
               them["trusts_us"], "one side only" if not them["trusts_us"] else "both", "both")
         check("partner_access_withdrawn", "partner", "Partner access is still open",
@@ -223,20 +320,23 @@ def evaluate(case: dict) -> dict:
                   else "allowed by policy", rule_id)
         if case.get("partner"):
             partner(case["partner"])
-        if case.get("delegation"):
-            delegation(case["delegation"])
+        start = delegation(case["delegation"]) if case.get("delegation") else None
         check("no_task", "task", "A person authorised a task", task is not None,
               "none" if task is None else "authorised", "authorised")
         check("task_closed", "task", "The task is still open", task["status"] == "open",
               task["status"], "open")
         if task["expires_at"] is not None:
             check("task_expired", "task", "The task has not expired", now < task["expires_at"],
-                  now, task["expires_at"], time=True)
+                  now, task["expires_at"], time=True, source="Gateway clock")
         check("wrong_agent", "task", "The task belongs to this agent",
-              task["agent_id"] == agent["agent_id"], agent["agent_id"], task["agent_id"])
+              task["agent_id"] in (agent["agent_id"], start), agent["agent_id"], task["agent_id"])
         check("outside_task", "task", "The task includes this action",
               action in task["grants"], action, sorted(task["grants"]))
         grant = task["grants"][action]
+        if grant.get("times") is not None:
+            check("task_used", "task", "Times this task may be used",
+                  case["counts"]["used"] < grant["times"], case["counts"]["used"] + 1, grant["times"],
+                  source="Gateway's own count")
         allowed("outside_task", "task", "Matches the task", grant["only"])
         for name, most in grant["max"].items():
             check("outside_task", "task", f"Within the task: {name.replace('_', ' ')}",
@@ -250,10 +350,10 @@ def evaluate(case: dict) -> dict:
                 check("context_mismatch", "context", f"Current {name.replace('_', ' ')}",
                       seen in values, seen, values, rule_id)
             if rule["hours"]:
-                start, end = rule["hours"]
+                opens, closes = rule["hours"]
                 check("outside_hours", "context", "Inside the permitted hours",
-                      start <= hour(now) < end, f"{hour(now):02}:00",
-                      f"{start:02}:00 to {end:02}:00", rule_id)
+                      opens <= hour(now) < closes, f"{hour(now):02}:00",
+                      f"{opens:02}:00 to {closes:02}:00", rule_id, source="Gateway clock")
             if rule["max_steps"] is not None:
                 check("step_limit", "limits", "Steps used in this run",
                       case["counts"]["steps"] < rule["max_steps"], case["counts"]["steps"] + 1,
@@ -267,11 +367,13 @@ def evaluate(case: dict) -> dict:
                 check(f"exceeds_{fact}", "limits", f"Within what is left: {fact.replace('_', ' ')}",
                       isinstance(case["facts"].get(fact), int)
                       and given.get(name, 0) <= case["facts"][fact],
-                      given.get(name), case["facts"].get(fact), rule_id, field=name)
+                      given.get(name), case["facts"].get(fact), rule_id, field=name,
+                      source="Business records")
             for fact, most in rule["caps"].items():
                 check("over_budget", "limits", fact.replace("_", " ").capitalize(),
                       isinstance(case["facts"].get(fact), int) and case["facts"][fact] <= most,
-                      case["facts"].get(fact), most, rule_id, fact=fact)
+                      case["facts"].get(fact), most, rule_id, fact=fact,
+                      source="Business records and price list")
             if rule["hard_max"] is not None:
                 check("over_hard_limit", "policy", "Under the limit nobody can approve past",
                       amount <= rule["hard_max"], amount, rule["hard_max"], rule_id, field="amount")
@@ -283,7 +385,7 @@ def evaluate(case: dict) -> dict:
                     "result": "review" if ask else "pass",
                     "observed": "asks a person every time" if rule["review"] else amount,
                     "required": "a person's approval" if rule["review"] else rule["auto_max"],
-                    "rule": rule_id, "field": "amount"})
+                    "rule": rule_id, "field": "amount", "source": SOURCES["policy"]})
                 review = review or (rule_id if ask else None)
             redact += rule["redact"]
     except Stop:

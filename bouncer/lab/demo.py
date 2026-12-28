@@ -23,16 +23,40 @@ from pydantic import Field, ValidationError
 from ..core import protocol as p
 from ..core.policy import first_difference
 from ..invoice import brain
+from ..partners import analyst
 from ..partners.gateway import hash_code
 from ..stack import ROOT, Stack, free_port
-from ..web import page
 from .agent import AgentBox, RemoteBox
-from .engine import Change, Engine, NewRun, Refused, RemoteEngine, Review
-from .scenarios import GROUPS, PRESETS, TOUR, TOUR_PARTS, Job, Scenario, Step, build, task_for
+from .engine import (
+    Admin,
+    Authorize,
+    Change,
+    Engine,
+    NewRun,
+    Refused,
+    RemoteEngine,
+    Review,
+)
+from .scenarios import (
+    GROUPS,
+    PRESETS,
+    TOGETHER,
+    TOGETHER_PARTS,
+    TOUR,
+    TOUR_PARTS,
+    Job,
+    Scenario,
+    Step,
+    build,
+    task_for,
+)
 from .tools import TOOLS, LocalTools
 
 PEOPLE = [("Nikhil Jain", "reviewer", "Reviewer, may approve"),
-          ("Dev Patel", "viewer", "Viewer, may only look")]
+          ("Dev Patel", "viewer", "Viewer, may only look"),
+          ("Anita Desai", "admin", "Administrator, manages agents and rules"),
+          ("Tara Bose", "manager", "Manager, may open tasks")]
+LESSONS = {TOUR.id, TOGETHER.id}  # they have their own agents, so practice never changes the workspace
 MAX_RUNS = 200  # the oldest is forgotten after this
 EXAMPLES = {
     "python": ("Custom Python", "custom_python.py", None),
@@ -52,14 +76,40 @@ class RunRequest(p.Strict):
     source: Literal["live", "simulated"]
     scenario: dict[str, Any]
     go: bool = True
+    key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None  # one click, one run
 
 
 class Do(p.Strict):
     """One thing the page asks for. `what` picks the method, the rest is its input."""
-    what: Literal["go", "send", "change", "continue", "retry", "again", "around"]
+    what: Literal["go", "send", "change", "continue", "retry", "again", "around", "authorize",
+                  "meet", "hand_over"]
     step: dict[str, Any] | None = None
     change: dict[str, Any] | None = None
     request_id: p.Nonce | None = None
+    grant: dict[str, Any] | None = None  # for authorize and hand_over
+    code: Annotated[str, Field(max_length=80)] = ""
+
+
+class HandOver(p.Strict):
+    giver: p.AgentId
+    to: p.AgentId
+    actions: Annotated[list[p.ActionName], Field(min_length=1, max_length=5)]
+    max_amount: Annotated[int, Field(ge=0, le=10**12)]
+    minutes: Annotated[int, Field(ge=1, le=1440)]  # from the start of the task, not from now
+    depth: Annotated[int, Field(ge=0, le=6)] = 0
+    only: dict[p.ActionName, dict[str, list[Any]]] = {}
+
+
+class AdminBody(p.Strict):
+    change: dict[str, Any]
+    code: Annotated[str, Field(max_length=80)]
+
+
+class NewAgent(p.Strict):
+    name: Annotated[str, Field(min_length=2, max_length=40)]
+    owner: Annotated[str, Field(min_length=2, max_length=60)]
+    tools: Annotated[list[p.ActionName], Field(min_length=1, max_length=10)]
+    code: Annotated[str, Field(max_length=80)]
 
 
 class ReviewBody(p.Strict):
@@ -87,6 +137,7 @@ class Lab:
     def __init__(self, stack=Stack, online: bool = False):
         self.online, self.lock = online, threading.Lock()
         self.memory: OrderedDict[str, dict] = OrderedDict()  # what this page server knows of a run
+        self.keys: dict[str, str] = {}  # which run a click already started
         self.codes = {name: secrets.token_hex(4) for name, _, _ in PEOPLE}
         people = [{"name": n, "role": r, "code_hash": hash_code(self.codes[n])} for n, r, _ in PEOPLE]
         self.folder = tempfile.TemporaryDirectory(prefix="bouncer-lab-", ignore_cleanup_errors=True)
@@ -105,8 +156,9 @@ class Lab:
             local = Engine(data / "simulator.db", LocalTools(), "simulated", people, "http://simulator")
 
             def answer(request: httpx.Request) -> httpx.Response:
-                run_id = request.url.path.split("/")[2]
-                return httpx.Response(200, json=local.submit(run_id, json.loads(request.content)))
+                _, _, run_id, what = request.url.path.split("/")
+                ask = local.handoff if what == "handoffs" else local.submit
+                return httpx.Response(200, json=ask(run_id, json.loads(request.content)))
             direct = httpx.Client(base_url="http://simulator", transport=httpx.MockTransport(answer))
             self.sides = {"live": Side(RemoteEngine(gateway, console), RemoteBox(agents)),
                           "simulated": Side(local, AgentBox(data / "sim-keys", "http://simulator", direct))}
@@ -134,7 +186,8 @@ class Lab:
         claims = {a.agent_id: side.agents.register(run_id, a.agent_id) for a in scenario.agents}
         control = build(scenario, claims, int(time.time()))
         side.engine.create(NewRun(run_id=run_id, title=scenario.title, control=control,
-                                  state=scenario.state, schedule=scenario.schedule))
+                                  state=scenario.state, schedule=scenario.schedule,
+                                  room="lesson" if scenario.id in LESSONS else "workspace"))
         for claim in claims.values() if scenario.id != "tour" else ():
             side.engine.register(run_id, claim)
         self.memory[run_id] = {"source": source, "scenario": scenario, "claims": claims, "index": 0,
@@ -231,6 +284,23 @@ class Lab:
             step = memory["sent"][-1] if memory["sent"] else {"action": "shipment:read", "input": {
                 "shipment_id": "SHP-2041"}}
             memory["around"] = side.agents.around(run_id, step["action"], step["input"])
+        elif body.what == "authorize":
+            side.engine.authorize(run_id, Authorize.model_validate(body.grant or {}), body.code)
+        elif body.what == "meet":
+            asked = side.engine.challenge(run_id)
+            side.engine.meet(run_id, {
+                agent_id: side.agents.prove(run_id, agent_id, passport_id, asked["challenge"])
+                for agent_id, passport_id in asked["agents"].items()})
+        elif body.what == "hand_over":
+            give = HandOver.model_validate(body.grant or {})
+            links = side.engine.handoffs(run_id)
+            held = next((x for x in reversed(links) if x["payload"]["subject"] == give.giver), None)
+            if held is None or give.giver not in memory["claims"]:
+                raise Refused(409, "nothing_to_pass_on")
+            started = links[0]["payload"]["issued_at"]
+            side.agents.hand_over(run_id, give.giver, give.to, give.actions, give.max_amount, held, {
+                "task_id": held["payload"]["task_id"], "depth": give.depth, "only": give.only,
+                "issued_at": started, "expires_at": started + give.minutes * 60})
 
     def _register_once(self, run_id: str, agent_id: str) -> None:
         memory, side = self.known(run_id)
@@ -286,6 +356,84 @@ class Lab:
         private = set(scenario.private)
         return hide({"run_id": run_id, "sent": memory["sent"], "state": tools.state("open"),
                      "calls": tools.calls("open"), "start_state": scenario.state}, private)
+
+    # --- the company workspace --------------------------------------------
+
+    def presets(self) -> list[dict]:
+        """The library, with every rule as the administrator last set it."""
+        changes, listed = self.sides["simulated"].engine.workspace()["rules"], []
+        for preset in PRESETS.values():
+            body = preset.model_dump()
+            for change in changes:
+                if change["rule_id"] in body["rules"]:
+                    body["rules"][change["rule_id"]][change["field"]] = change["value"]
+            listed.append(body)
+        return listed
+
+    def workspace(self) -> dict:
+        """Everything that happened here, from the records of both gateways."""
+        both = {name: side.engine.workspace() for name, side in self.sides.items()}
+        live, rules = both["live"], {}
+        for preset in self.presets():
+            for rule_id, rule in preset["rules"].items():
+                known = rules.setdefault(rule_id, {**rule, "rule_id": rule_id, "used_in": []})
+                known["used_in"].append(preset["title"])
+        rows, refused = [], []
+        for name, one in both.items():
+            for row in one["activity"]:
+                if row["run_id"] in self.memory:
+                    scenario = self.memory[row["run_id"]]["scenario"]
+                    rows.append(hide(row, set(scenario.private)) | {
+                        "source": name, "scenario_id": scenario.id, "organization": scenario.organization})
+            refused += [row | {"source": name} for row in one["refused"] if row["run_id"] in self.memory]
+        return {"agents": live["agents"], "rules": sorted(rules.values(), key=lambda r: r["title"]),
+                "rule_changes": live["rules"], "changes": live["changes"], "version": live["version"],
+                "activity": sorted(rows, key=lambda r: -r["at"]),
+                "refused": sorted(refused, key=lambda r: -r["at"])}
+
+    def admin(self, body: AdminBody) -> dict:
+        change = Admin.model_validate(body.change)
+        if change.kind == "rule" and not any(change.rule in x.rules for x in PRESETS.values()):
+            raise Refused(422, "invalid_change")
+        live, local = (self.sides[name].engine for name in ("live", "simulated"))
+        live.admin(change, body.code)  # first: if it is down, nothing changes
+        if change.kind != "rule":  # the simulator may not have met this agent yet
+            agent = next(a for a in live.workspace()["agents"] if a["agent_id"] == change.agent_id)
+            with local.store.tx() as db:
+                local._enrol(db, change.agent_id, agent, agent["fingerprint"])
+        local.admin(change, body.code)
+        return self.workspace()
+
+    def enrol(self, body: NewAgent) -> dict:
+        agent_id = "-".join("".join(c if c.isascii() and c.isalnum() else " " for c in body.name).lower().split())
+        if not agent_id:
+            raise Refused(422, "invalid_change")
+        for name, side in self.sides.items():
+            # The key is made by the agents' program. Only the signed public half comes back.
+            claim = side.agents.register(f"workspace-{secrets.token_hex(4)}", agent_id)
+            side.engine.enrol(claim, body.name, body.owner, body.tools, body.code)
+        return self.workspace()
+
+    def explain(self, run_id: str, request_id: str) -> dict:
+        """The recorded story of one request. A local AI may add a reading of it, nothing else."""
+        view = self.view(run_id)
+        mine = [e for e in view["events"] if e.get("request_id") == request_id]
+        decided = [e for e in mine if e.get("decision")]
+        if not decided:
+            raise Refused(409, "nothing_to_preview")
+        done = {"executed": "executed", "unknown": "unknown"}
+        result = next((e["execution"] for e in reversed(mine) if e["type"] == "tool_answered"), None)
+        chain = [{"event_id": e["event_id"], "action": e["type"], "decision": e.get("decision") or "ALLOW",
+                  "reason": e.get("reason") or e["type"], "actor": e.get("actor"), "org": "us",
+                  "partner_org": "", "agent_id": e.get("agent_id"),
+                  "execution": done.get(e.get("execution"))} for e in mine
+                 if e["type"] not in ("request_received", "tool_called")]
+        focus = next(e for e in chain if e["event_id"] == decided[-1]["event_id"])
+        if focus["decision"] != "DENY":
+            focus["execution"] = done.get(result)
+        return {"request_id": request_id, "decision": focus["decision"], "reason": focus["reason"],
+                "facts": [{"event_id": e["event_id"], "n": e["n"]} for e in mine],
+                "reading": analyst.read_chain(chain, focus)}
 
     # --- extras -----------------------------------------------------------
 
@@ -388,8 +536,9 @@ def router(lab: Lab, ours: list) -> APIRouter:
     @api.get("/state")
     def state():
         return {
-            "groups": GROUPS, "presets": [s.model_dump() for s in PRESETS.values()],
+            "groups": GROUPS, "presets": lab.presets(),
             "tour": {"scenario": TOUR.model_dump(), **TOUR_PARTS}, "tools": TOOLS,
+            "together": {"scenario": TOGETHER.model_dump(), **TOGETHER_PARTS},
             "people": [{"name": n, "role": r, "about": about, "code": lab.codes[n]}
                        for n, r, about in PEOPLE],
             "examples": examples(lab.online), "online": lab.online,
@@ -405,12 +554,22 @@ def router(lab: Lab, ours: list) -> APIRouter:
 
     @api.post("/runs", dependencies=ours)
     def start(body: RunRequest):
-        return answer(lambda: lab.view(lab.start(
-            body.source, Scenario.model_validate(body.scenario), body.go)))
+        def begin():
+            if body.key not in lab.keys or lab.keys[body.key] not in lab.memory:
+                run_id = lab.start(body.source, Scenario.model_validate(body.scenario), body.go)
+                if body.key is None:
+                    return lab.view(run_id)
+                lab.keys[body.key] = run_id
+            return lab.view(lab.keys[body.key])
+        return answer(begin)
 
     @api.get("/runs/{run_id}")
     def view(run_id: str):
         return answer(lambda: lab.view(run_id))
+
+    @api.get("/runs/{run_id}/scenario")
+    def scenario(run_id: str):
+        return answer(lambda: lab.known(run_id)[0]["scenario"].model_dump())
 
     @api.post("/runs/{run_id}/do", dependencies=ours)
     def do(run_id: str, body: Do):
@@ -433,6 +592,22 @@ def router(lab: Lab, ours: list) -> APIRouter:
     def without(run_id: str):
         return answer(lambda: lab.without(run_id))
 
+    @api.get("/workspace")
+    def workspace():
+        return answer(lab.workspace)
+
+    @api.post("/admin", dependencies=ours)
+    def admin(body: AdminBody):
+        return answer(lambda: lab.admin(body))
+
+    @api.post("/agents", dependencies=ours)
+    def enrol(body: NewAgent):
+        return answer(lambda: lab.enrol(body))
+
+    @api.post("/runs/{run_id}/explain/{request_id}", dependencies=ours)
+    def explain(run_id: str, request_id: str, _: Annotated[dict, Body()]):
+        return answer(lambda: lab.explain(run_id, request_id))
+
     @api.post("/model", dependencies=ours)
     def model(_: Annotated[dict, Body()]):
         return answer(lab.ask_model)
@@ -445,7 +620,3 @@ def router(lab: Lab, ours: list) -> APIRouter:
         return answer(run)
 
     return api
-
-
-def home():
-    return page("lab.html")

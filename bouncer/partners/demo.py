@@ -21,7 +21,6 @@ from ..core import passport
 from ..core.protocol import PURCHASE, Strict, public_key_of
 from ..core.trace import RUN
 from ..stack import Stack, free_port
-from ..web import page
 from . import analyst
 from .gateway import hash_code
 
@@ -133,6 +132,10 @@ class PartnerWorld:
             self.buyer.post("/tasks/connect", json=[PURCHASE, READ]).raise_for_status()
 
     def order(self, amount: int) -> None:
+        # A page left open outlives its session. Shake hands again, but never undo a withdrawal.
+        view = self.overview(self.run_id)
+        if not self.changed and view["session"] and view["now"] >= view["session"]["expires_at"]:
+            self.fresh()
         with self.labelled():
             answer = self.buyer.post("/tasks/order", json={"item": ITEM, "amount": amount}).json()
         self.order_id = answer.get("order_id")
@@ -272,7 +275,3 @@ def router(world: PartnerWorld, ours: list) -> APIRouter:
         return analyst.read_with_ai(*world.find(event_id))
 
     return api
-
-
-def home():
-    return page("partners.html")

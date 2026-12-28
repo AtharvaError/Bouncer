@@ -2,7 +2,7 @@
 
 | I want to | Read |
 |---|---|
-| Try the demo, or show it in 90 seconds | [Interactive Lab](lab.md) |
+| Try the demo, or show it in 90 seconds | [The demo site](lab.md) |
 | Understand the invoice and two-company demos | [The other demos](demos.md) |
 | Add Bouncer to my own agent | [Integration guide](integration.md) |
 | Know how it is built and where the code is | [How Bouncer is built](architecture.md) |

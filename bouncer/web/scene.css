@@ -1,0 +1,17 @@
+/* The isometric drawings, used by the tour and by "View request path". */
+.scene{position:relative;border:1.5px solid var(--line);border-radius:14px;background:var(--paper);overflow:hidden}
+.scene>svg{display:block;width:100%;height:100%}
+.scene svg text{font:600 16px var(--text);fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--paper);stroke-width:5px;stroke-linejoin:round}
+.scene svg text.sub{font-weight:400;font-size:14px;fill:var(--soft)}
+.o{stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}.node{transition:opacity .25s var(--out),transform .45s var(--out)}.node.away{opacity:0;transform:translateY(-46px);pointer-events:none}.node.dim{opacity:.35}
+.ring{fill:none;stroke-width:4;opacity:0;transition:opacity .2s}.ring.on{opacity:1}
+.wire{fill:none;stroke:#8f8473;stroke-width:2.2;stroke-dasharray:3 7;stroke-linecap:round;transition:opacity .25s}.wire.on{stroke:var(--ink);stroke-dasharray:none}
+.blue{stroke:var(--blue)}.green{stroke:var(--green)}.red{stroke:var(--red)}.amber{stroke:var(--amber)}.purple{stroke:var(--purple)}
+#arm{transform-box:view-box;transition:transform calc(.4s/var(--speed)) var(--out)}
+#packet{transition:transform calc(.75s/var(--speed)) var(--move),opacity .2s}#packet rect{stroke-width:2.4;fill:#fff;transition:fill .2s}
+#packet.blue rect{fill:var(--blue-bg)}#packet.green rect{fill:var(--green-bg)}#packet.red rect{fill:var(--red-bg)}#packet.amber rect{fill:var(--amber-bg)}#packet.purple rect{fill:var(--purple-bg)}
+.scene #packet text{stroke:none;font-size:15px}
+svg.still *{transition:none!important}
+.trace{aspect-ratio:960/700;max-height:62dvh}.trace-box{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px}.trace-line{display:flex;gap:8px;font-size:17px;min-height:48px}.trace-line .ic{margin-top:3px}
+.trace-list{max-height:70dvh;overflow:auto}.trace-list button{width:100%;display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;text-align:left;text-decoration:none;padding:8px;border-radius:8px;font-size:15px;line-height:20px}.trace-list [aria-current]{background:var(--sand)}
+@media(max-width:940px){.scene svg text{font-size:21px}.scene svg text.sub{font-size:18px}.scene #packet text{font-size:20px}.trace{aspect-ratio:560/520}.trace-box{grid-template-columns:minmax(0,1fr)}.trace-list{max-height:none}}
