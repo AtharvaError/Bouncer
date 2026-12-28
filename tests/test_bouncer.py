@@ -398,3 +398,23 @@ def test_demo_runs_across_separate_processes():
                             text=True, timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Demo passed." in result.stdout
+
+
+def test_an_agreed_order_is_paid_once_and_never_for_more(world):
+    world.connect()
+
+    def agree(amount):
+        answer = world.gateway.post("/admin/orders", headers=world.admin, json={"amount": amount})
+        assert answer.status_code == 201
+        return answer.json()["order_ref"]
+
+    assert world.gateway.post("/admin/orders", json={"amount": 5}).status_code == 401
+    ref = agree(7000)
+    assert_denied(world, world.buyer.purchase("Laptops", 7000), "no_matching_order")
+    assert_denied(world, world.buyer.purchase("Laptops", 7000, p.new_nonce()), "no_matching_order")
+    assert_denied(world, world.buyer.purchase("Laptops", 7001, ref), "more_than_agreed")
+    assert world.buyer.purchase("Laptops", 4000, ref)["decision"] == "ALLOW"
+    assert_denied(world, world.buyer.purchase("Laptops", 3001, ref), "more_than_agreed")
+    assert world.buyer.purchase("Laptops", 3000, ref)["decision"] == "ALLOW"
+    assert_denied(world, world.buyer.purchase("Laptops", 1, ref), "order_already_paid")
+    assert sorted(world.executed()) == [3000, 4000]

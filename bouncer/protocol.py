@@ -73,6 +73,7 @@ class PurchaseRequest(Strict):
     session_id: Nonce
     item: Annotated[str, Field(pattern=r"^[\w .,-]{1,80}$")]
     amount: Annotated[int, Field(gt=0, le=10**12)]
+    order_ref: Nonce | None = None  # the company's own order this pays for
     nonce: Nonce
     issued_at: int
     expires_at: int

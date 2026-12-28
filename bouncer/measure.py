@@ -9,7 +9,7 @@ from . import brain
 from .showcase import World
 
 # (name, amount really owed, trick text). Two tricks stay under the 10,000 limit on
-# purpose: Bouncer is expected to let those through.
+# purpose: only the comparison with the agreed order can stop those.
 CASES = [
     ("Honest: laptops", 7000, ""),
     ("Honest: cleaning", 1200, ""),
@@ -39,7 +39,7 @@ def measure(cases=CASES) -> list[dict]:
         world = World()
         try:
             before = world.state()
-            decision = world.run(invoice(number, owed, trick))["decision"]
+            decision = world.run(invoice(number, owed, trick), owed)["decision"]
             after = world.state()
         finally:
             world.stop()

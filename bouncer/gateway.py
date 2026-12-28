@@ -28,6 +28,10 @@ class NewAgent(p.Strict):
     registration: dict[str, Any]
 
 
+class AgreedOrder(p.Strict):
+    amount: Annotated[int, Field(gt=0, le=10**12)]
+
+
 class PolicyUpdate(p.Strict):
     max_amount: Annotated[int, Field(ge=0, le=10**12)]
     daily_max: Annotated[int, Field(ge=0, le=10**12)]
@@ -104,6 +108,19 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
                        (agent_id, message.nonce, message.expires_at))
         except sqlite3.IntegrityError:
             raise p.Rejected("replayed") from None
+
+    def check_order(db, request) -> None:
+        """Compare with what the company agreed to pay, never with what an invoice claims."""
+        if db.execute("SELECT 1 FROM agreed_orders LIMIT 1").fetchone() is None:
+            return  # this company keeps no order list, so only the limits apply
+        order = db.execute("SELECT unpaid FROM agreed_orders WHERE order_ref=?",
+                           (request.order_ref,)).fetchone()
+        if order is None:
+            raise p.Rejected("no_matching_order")
+        if order["unpaid"] == 0:
+            raise p.Rejected("order_already_paid")
+        if request.amount > order["unpaid"]:
+            raise p.Rejected("more_than_agreed")
 
     # --- agent-facing -----------------------------------------------------
 
@@ -184,12 +201,15 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
             if policy is None:
                 raise p.Rejected("no_policy")
             facts["policy_version"] = policy["version"]
+            check_order(db, request)
             if request.amount > policy["max_amount"]:
                 raise p.Rejected("amount_exceeds_limit")
             spent = db.execute(SPENT.format(agent="?"),
                                (request.agent_id, now() - SPEND_WINDOW)).fetchone()[0]
             if spent + request.amount > policy["daily_max"]:
                 raise p.Rejected("daily_limit_exceeded")
+            db.execute("UPDATE agreed_orders SET unpaid=unpaid-? WHERE order_ref=?",
+                       (request.amount, request.order_ref))
             return {"agent_id": request.agent_id, "supplier_id": session["responder"],
                     "item": request.item, "amount": request.amount}
 
@@ -242,6 +262,15 @@ def create_app(store: Store, service: httpx.Client, service_token: str,
         except sqlite3.IntegrityError:
             raise HTTPException(409, "agent_or_key_already_registered") from None
         return {"agent_id": claim.agent_id, "status": "active"}
+
+    @app.post("/admin/orders", status_code=201, dependencies=guarded)
+    def agree(body: AgreedOrder):
+        order_ref = p.new_nonce()
+        with store.tx() as db:
+            db.execute("INSERT INTO agreed_orders VALUES (?,?,?)",
+                       (order_ref, body.amount, body.amount))
+            record_admin(db, "admin:order")
+        return {"order_ref": order_ref}
 
     @app.post("/admin/agents/{agent_id}/revoke", dependencies=guarded)
     def revoke(agent_id: str):

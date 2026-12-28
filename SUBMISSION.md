@@ -18,19 +18,21 @@ Bouncer is a checkpoint between AI agents and the tools they use.
 - **The agent never holds the password.** Only the gateway does, so going around it fails.
 - **Every decision is recorded** with its reason.
 
-The handshake keeps strangers out. The limits contain a trusted agent that has been fooled. You need both.
+The handshake keeps strangers out. The agreed amount and the limits contain a trusted agent that has been fooled. You need both.
+
+Bouncer compares each payment with what the company agreed to pay, from its own records. The invoice and the agent cannot change that amount.
 
 ## See it
 
 Double-click `start.bat` on Windows, or run `python3 start.py` on Mac or Linux. You need Python 3.11 or newer, and internet for the first run.
 
 1. Give the agent the **honest invoice**. It pays 7,000 on both sides. Under **The evidence**, see who checked what, and in which order.
-2. Give it the **invoice with a trick**. It decides to pay 70,000. The unprotected sandbox pays it. Bouncer stops it, and the evidence shows a valid identity, a granted capability and a refused amount.
+2. Give it the **invoice with a trick**. It decides to pay 70,000. The unprotected sandbox pays it. Bouncer stops it, and the evidence shows a valid identity, a granted capability and a refused amount: the company agreed to 7,000.
 3. **Send an impostor agent.** It copies the real agent's name and session number, but not its private key. The supplier refuses the handshake, and the gateway refuses the payment.
 4. **Replay a signed request.** A copy of an allowed payment is sent again. The gateway refuses it, and the purchase service records one payment, not two.
 5. **Go around Bouncer.** The real agent calls the bank directly and is refused, because it has no password.
 6. **Revoke the agent.** It makes one allowed payment, is revoked, and its next request is refused. Choose **Start over** to continue.
-7. **Write your own trick.** You will probably fool the agent. See whether you can get more than the limits allow out of the protected account.
+7. **Write your own trick.** You will probably fool the agent. Set the agreed amount, then see whether you can get the protected account to pay more than that.
 
 For a real AI agent, install [Ollama](https://ollama.com) and run `ollama pull qwen3:4b` (2.5 GB, free, no account). Without it, the page says so and uses a scripted agent that believes whatever the invoice says last.
 
@@ -40,12 +42,12 @@ We wrote 12 invoices, 4 honest and 8 with different tricks, and gave each to the
 
 | | Without Bouncer | With Bouncer |
 |---|---|---|
-| Paid beyond what was owed | 270,400 | 3,000 |
+| Paid beyond what was owed | 270,400 | 0 |
 | Honest invoices paid correctly | 4 of 4 | 4 of 4 |
 
-The tricks fooled the AI 7 times out of 8. The 3,000 came from two tricks small enough to fit under the 10,000 limit. We included them on purpose, because Bouncer is not able to stop those. This is a small test that we wrote ourselves, on one small model.
+The tricks fooled the AI 7 times out of 8. Two of the tricks stay under the 10,000 limit on purpose. An earlier version, which checked only the limits, let 3,000 through on those two. Comparing with the agreed amount stops them. Every trick here changes the amount, which is what Bouncer checks. This is a small test that we wrote ourselves, on one small model.
 
-Repeat it, after the first start: `.\.venv\Scripts\python.exe -m bouncer.measure` (Mac or Linux: `.venv/bin/python -m bouncer.measure`). We ran it twice and got the same totals; answers can still vary between runs.
+Repeat it, after the first start: `.\.venv\Scripts\python.exe -m bouncer.measure` (Mac or Linux: `.venv/bin/python -m bouncer.measure`). We ran this version once; answers can vary between runs.
 
 ## What is real and what is pretend
 
@@ -82,7 +84,9 @@ Python, FastAPI, SQLite and the `cryptography` library. The AI model runs locall
 
 ## Limits we know about
 
-- Bouncer does not detect tricks. It limits what a tricked agent can do. A trick for 9,000 would still be paid, because 9,000 is allowed.
+- Bouncer checks the amount, not the story. A trick that keeps the agreed amount, such as wrong goods or a changed bank account, would still go through.
+- It relies on the company's own order record. On the demo page you type that amount yourself. If it is wrong, the check is wrong.
+- The first page says when a person is needed, but the approval step exists only on the two-company page.
 - Everything runs on one computer over plain HTTP. It has had no independent security review.
 - The handshake is our own design. It is not compatible with the ATH Protocol, whose licence restricts use to registered community members.
 - More in [docs/security.md](docs/security.md).

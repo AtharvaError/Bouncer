@@ -23,6 +23,16 @@ Without it, the demo uses a scripted agent and says so on the page.
 
 ## What the demo shows
 
+Type what your company agreed to pay, then give the agent an invoice. Bouncer compares the payment with the agreed amount, never with what the invoice claims:
+
+| Agreed | The agent wants to pay | Result |
+|---|---|---|
+| 7,000 | 7,000 | Paid |
+| 7,000 | 70,000, or even 9,000 | Stopped: more than agreed |
+| 45,000 | 45,000 | Not paid yet: it matches, but over 10,000 needs a person |
+
+The person's approval itself is shown on the two-company page.
+
 Give the agent an invoice. Its decision is captured once, and that exact action goes down two paths: an **unprotected sandbox** that pays whatever is asked, and **Bouncer**.
 
 Under "The evidence", the page shows what each program recorded for that run: the agent's identity, the handshake, the granted capability, the amount, the limit, the decision, the audit event ID, and a timeline from agent to supplier to gateway to purchase service. The page invents none of these results. "See the raw records" opens them as JSON.

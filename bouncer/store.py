@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS audit (
     identity_verified INTEGER NOT NULL, target TEXT NOT NULL, action TEXT NOT NULL,
     amount INTEGER, session_id TEXT, scope TEXT, decision TEXT NOT NULL,
     reason TEXT NOT NULL, policy_version INTEGER, execution TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agreed_orders (
+    order_ref TEXT PRIMARY KEY, amount INTEGER NOT NULL, unpaid INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_runs (
     decision_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS audit_spend ON audit (agent_id, at);

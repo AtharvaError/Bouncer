@@ -13,7 +13,7 @@ The first two sections cover the hackathon demo. The SaaS foundation is covered 
 
 ## Known limitations
 
-0. **Tricks are not detected.** Bouncer limits what a fooled agent can do. Anything within the limits still goes through.
+0. **Only the amount is compared.** When a company keeps an order list, each payment must name an order and stay within its agreed amount. Goods, supplier and bank details are not compared, so a trick that keeps the amount still goes through. Without an order list, only the limits apply. The amount counts as used once the gateway allows it, even if the purchase then fails.
 1. **No encryption in transit.** Traffic is plain HTTP on 127.0.0.1. Signatures stop tampering with agent requests, but they do not hide data. The service credential, admin token and gateway responses have no such protection. A real deployment needs TLS, preferably mutual TLS.
 2. **The daily limit is per agent.** Each agent may spend 20,000 in any 24 hours, so several agents can together spend more. There is no company-wide total and no limit on the number of requests. The total is calculated from the audit log, so editing that log would also change it. Orders with an unknown outcome count as spent.
 3. **An agent can misuse what it is allowed to do.** Bouncer limits a hijacked or manipulated agent; it does not detect one.

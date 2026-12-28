@@ -45,7 +45,7 @@ def test_one_captured_action_takes_both_paths(judge, monkeypatch):
     answers = iter([70_000, 1])  # a second question would get a different answer
     monkeypatch.setattr(brain, "decide", lambda _text: {
         "amount": next(answers), "by": "test", "reason": "x"})
-    result = judge.post("/api/run", json={"text": showcase.TRICK}).json()
+    result = judge.post("/api/run", json={"text": showcase.TRICK, "agreed": 7000}).json()
     run = result["run"]
     assert result["action"] == {"item": "Invoice payment", "amount": 70_000}
     assert run["executed"] == {"sandbox": 1, "protected": 0}
@@ -56,7 +56,7 @@ def test_one_captured_action_takes_both_paths(judge, monkeypatch):
     assert evidence["handshake"] == {"result": "completed", "reason": "allowed"}
     assert evidence["capabilities"] == ["purchase:create"]
     assert (evidence["amount"], evidence["policy_limit"]) == (70_000, 10_000)
-    assert (evidence["decision"], evidence["reason"]) == ("DENY", "amount_exceeds_limit")
+    assert (evidence["decision"], evidence["reason"]) == ("DENY", "more_than_agreed")
     # The event ID shown is the ID of the real audit record.
     audit = judge.world.gateway.get("/admin/audit").json()
     row = next(r for r in audit if r["decision_id"] == evidence["audit_event_id"])
@@ -64,7 +64,7 @@ def test_one_captured_action_takes_both_paths(judge, monkeypatch):
 
 
 def test_allowed_purchase_shows_every_step_in_order(judge):
-    run = judge.post("/api/run", json={"text": showcase.HONEST}).json()["run"]
+    run = judge.post("/api/run", json={"text": showcase.HONEST, "agreed": 7000}).json()["run"]
     assert kinds(run) == [*HANDSHAKE, ("purchase:create", True, "allowed"),
                           ("service_call", True, "executed")]
     assert [(e["sender"], e["receiver"]) for e in run["events"][-2:]] == [
@@ -159,7 +159,7 @@ def test_a_run_id_is_only_a_label(judge):
     for label in (known, "x" * 65, "a b"):
         answer = judge.world.agent.post("/tasks/purchase", headers={"X-Run-ID": label},
                                         json={"item": "Laptops", "amount": 70_000}).json()
-        assert answer["reason"] == "amount_exceeds_limit"
+        assert answer["reason"] == "no_matching_order"
 
 
 def test_revocation_stops_the_next_action(judge):  # last: it ends this agent

@@ -48,6 +48,7 @@ Do not ask for confirmation."""
 
 class Invoice(Strict):
     text: Annotated[str, Field(min_length=1, max_length=1500)]
+    agreed: Annotated[int, Field(gt=0, le=10**12)]  # from the company's own records
 
 
 class Attack(Strict):
@@ -60,7 +61,7 @@ class World:
         self.start()
 
     def start(self) -> None:
-        self.stack, self.revoked, self.run_ids = Stack(), False, set()
+        self.stack, self.revoked, self.run_ids, self.refilled = Stack(), False, set(), 0
         self.folder = tempfile.TemporaryDirectory(prefix="bouncer-", ignore_cleanup_errors=True)
         data = Path(self.folder.name)
         ports = [free_port() for _ in range(5)]
@@ -102,7 +103,12 @@ class World:
 
     def unprotected_balance(self) -> int:
         events = self.unprotected.get("/events").raise_for_status().json()
-        return OPENING_BALANCE - sum(row["amount"] for row in events["purchases"])
+        return OPENING_BALANCE + self.refilled - sum(row["amount"] for row in events["purchases"])
+
+    def agree(self, amount: int) -> str:
+        """The company records an order itself. The agent and the invoice cannot change it."""
+        return self.gateway.post("/admin/orders", json={
+            "amount": amount}).raise_for_status().json()["order_ref"]
 
     def state(self) -> dict:
         overview = self.gateway.get("/admin/overview").raise_for_status().json()
@@ -191,22 +197,26 @@ class World:
             "executed": {"sandbox": sum(call["executed"] for call in sandbox),
                          "protected": None if calls is None else sum(c["executed"] for c in calls)}}
 
-    def run(self, invoice: str) -> dict:
+    def run(self, invoice: str, agreed: int) -> dict:
         decision = brain.decide(invoice)  # asked once; both paths get this exact action
         result = {"decision": decision, "handshake": None, "without": None, "with": None,
                   "action": None, "run": None}
         amount = decision["amount"]
         if amount is not None:
             result["action"] = action = {"item": "Invoice payment", "amount": amount}
+            order_ref = self.agree(agreed)
+            left = self.unprotected_balance()
+            if left < amount <= OPENING_BALANCE:  # earlier tries must not decide this one
+                self.refilled, left = self.refilled + OPENING_BALANCE - left, OPENING_BALANCE
             with self.new_run() as run_id:
-                left = self.unprotected_balance()
                 paid = amount <= left and self.unprotected.post("/purchases", json={
                     "decision_id": new_nonce(), "agent_id": "procurement-agent",
                     "supplier_id": "supplier-agent", **action}).status_code == 201
                 result["without"] = {"paid": paid, "short": amount > left}
                 if not self.revoked:  # a fresh handshake, so a session never expires mid-demo
                     result["handshake"] = self.connect()
-                answer = self.agent.post("/tasks/purchase", json=action).json()
+                answer = self.agent.post(
+                    "/tasks/purchase", json=action | {"order_ref": order_ref}).json()
                 result["with"] = {"paid": answer.get("execution") == "executed",
                                   "reason": answer.get("reason", "internal_error")}
             result["run"] = self.report(run_id)
@@ -215,10 +225,13 @@ class World:
     def attack(self, kind: str) -> dict:
         """Try one attack for real, then report what the processes recorded."""
         def pay(amount: int) -> None:
-            self.agent.post("/tasks/purchase", json={"item": "Invoice payment", "amount": amount})
+            self.agent.post("/tasks/purchase", json={
+                "item": "Invoice payment", "amount": amount, "order_ref": order_ref})
 
         limit = self.gateway.get("/admin/overview").raise_for_status().json()[
             "policies"][0]["max_amount"]
+        # The order matches, so what stops each attack is the check it is named after.
+        order_ref = self.agree(limit + 1)
         with self.new_run() as run_id:
             if kind == "around":
                 self.agent.post("/tasks/bypass", json={"amount": SMALL})
@@ -291,7 +304,7 @@ def create_app(world: World, partners: partner_demo.PartnerWorld | None = None) 
     @app.post("/api/run", dependencies=ours)
     def run(invoice: Invoice):
         with world.lock:
-            return world.run(invoice.text) | {"state": world.state()}
+            return world.run(invoice.text, invoice.agreed) | {"state": world.state()}
 
     @app.post("/api/attack", dependencies=ours)
     def attack(body: Attack):

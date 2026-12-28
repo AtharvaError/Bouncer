@@ -68,17 +68,17 @@ class Agent:
         self.session = response.json()
         return self.session
 
-    def purchase_request(self, item: str, amount: int) -> dict:
+    def purchase_request(self, item: str, amount: int, order_ref: str | None = None) -> dict:
         if self.session is None:
             raise p.Rejected("no_session")
         return p.sign(self._key, {
             "type": "purchase", "agent_id": self.agent_id,
             "session_id": self.session["session_id"], "item": item, "amount": amount,
-            "nonce": p.new_nonce(), "issued_at": self.now(),
+            "order_ref": order_ref, "nonce": p.new_nonce(), "issued_at": self.now(),
             "expires_at": self.now() + p.MAX_LIFETIME})
 
-    def purchase(self, item: str, amount: int) -> dict:
-        self.last_request = self.purchase_request(item, amount)
+    def purchase(self, item: str, amount: int, order_ref: str | None = None) -> dict:
+        self.last_request = self.purchase_request(item, amount, order_ref)
         return self.gateway.post("/purchases", json=self.last_request).json()
 
     # --- responder --------------------------------------------------------
@@ -170,8 +170,9 @@ def initiator_app(agent: Agent, peer_id: str, peer: httpx.Client,
         return agent.connect(peer_id, peer, capabilities)
 
     @app.post("/tasks/purchase")
-    def purchase(item: Annotated[str, Body()], amount: Annotated[int, Body()]):
-        return agent.purchase(item, amount)
+    def purchase(item: Annotated[str, Body()], amount: Annotated[int, Body()],
+                 order_ref: Annotated[str | None, Body()] = None):
+        return agent.purchase(item, amount, order_ref)
 
     @app.post("/tasks/replay")
     def replay():
